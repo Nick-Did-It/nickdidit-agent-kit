@@ -11,7 +11,7 @@ const SWEEP_GAP_MS = 10 * 60_000
 const MIN_AGE_S = 10 * 60
 const reading = atom({ plugin: 'mem-gauge', key: 'reading' } as const, null as Reading | null)
 
-// Never quit these, on a sweep or from /free: renders, encoders, model jobs, daemons.
+// Never flag these as leftover helpers: renders, encoders, model jobs, daemons.
 const PROTECT = /ffmpeg|ffprobe|blender|rife|esrgan|comfy|demucs|render(?!er)|build_|worker-service|daemon|launchd|launchagents/i
 // What a Claude or Codex session starts: MCP servers and Codex's own helper hosts.
 const HELPER = /mcp|modelcontextprotocol|codex-code-mode-host|codex (app-server|mcp-server)/i

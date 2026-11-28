@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "nickdidit-agent-kit",
   "version": "0.1.0",
-  "description": "Claude Code plugins and workflow skills for prompt cache tracking, long-session handoffs, macOS memory monitoring, and independent code review.",
+  "description": "Claude Code plugins for prompt cache tracking, long-session handoffs, macOS memory monitoring, and independent code review.",
   "owner": {
     "name": "Nick",
     "url": "https://github.com/Nick-Did-It"

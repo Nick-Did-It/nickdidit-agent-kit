@@ -82,7 +82,8 @@ export const register: Register = on => {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '-' + Math.random().toString(36).slice(2, 6)
     const repo = top ? top.split('/').pop() : 'no-repo'
     const branch = top ? await run(['git', 'branch', '--show-current']) : ''
-    const path = `${home}/handoffs/${repo}-${(branch || 'thread').replace(/\//g, '_')}-${stamp}.md`
+    const safe = (v: string) => v.replace(/[^A-Za-z0-9._-]/g, '_')
+    const path = `${home}/handoffs/${safe(repo || 'no-repo')}-${safe(branch || 'thread')}-${stamp}.md`
     const git = top
       ? [`repo: ${top}`, `branch: ${branch}`,
          `status:\n${(await run(['git', 'status', '--short'])) || '(clean)'}`,

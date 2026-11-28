@@ -6,7 +6,7 @@ Claude Code plugins, skills, and workflow guides by Nick (nickdidit, [Nick-Did-I
 
 These seven plugins use Claude Code's mods API for status lines, toasts, and slash commands. Use a Claude Code build with the mods API enabled. [Claude Code mod setup](https://code.claude.com/docs/en/plugins/mods/create)
 
-Install any plugin in one step inside Claude Code 2.1.275 or later:
+Install any plugin in one step from inside Claude Code:
 
 ```text
 /plugin install cache-tax --marketplace Nick-Did-It/nickdidit-agent-kit
@@ -27,7 +27,7 @@ Replace `cache-tax` with any plugin name below. To test one plugin for a single 
 | [relay](mods/relay/README.md) | Gives context-size reminders and prepares a handoff note. |
 | [mem-gauge](mods/mem-gauge/README.md) | Shows swap, memory pressure, and agent process counts on macOS. |
 | [git-plain](mods/git-plain/README.md) | Describes a Git checkout's local and tracking state. |
-| [review-handoff](mods/review-handoff/README.md) | Saves a local diff and scope bundle for review. |
+| [review-handoff](mods/review-handoff/README.md) | Saves a local diff and scope bundle for review. Read it before sharing: it includes uncommitted changes to tracked files. |
 | [rules-watch](mods/rules-watch/README.md) | Checks editor writes against a list you keep outside the repo. |
 | [unslop-check](mods/unslop-check/README.md) | Flags common prose patterns in Markdown writes and pasted drafts. |
 
@@ -53,6 +53,6 @@ Invoke a skill by name, such as `/takeover` in Claude Code or `$takeover` in Cod
 
 ## Before pushing updates
 
-Run `./scripts/check-public.sh` before pushing changes. The script checks tracked files for hardcoded home paths, private config paths, and common secret patterns, and optionally checks against a private word list kept outside the repository at `~/.config/public-check-private.txt`.
+Run `./scripts/check-public.sh` before pushing changes. The script checks tracked files and every line added in history for hardcoded home paths, private config paths, email addresses, and common secret patterns, checks that commit emails are GitHub noreply addresses, and optionally checks against a private word list kept outside the repository at `~/.config/public-check-private.txt`.
 
 Nick's code and text use the [MIT license](LICENSE). The two tstack adaptations retain Theo Browne's MIT notice. See [credits](CREDITS.md) for sources and changes.
