@@ -1,0 +1,10 @@
+{
+  "name": "cache-tax",
+  "version": "0.1.0",
+  "description": "Show estimated prompt-cache warmth and cache rewrite cost. Explicit keepwarm requests send paid pings.",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT"
+}

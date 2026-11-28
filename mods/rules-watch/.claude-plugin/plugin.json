@@ -1,0 +1,10 @@
+{
+  "name": "rules-watch",
+  "version": "0.1.0",
+  "description": "Flag literal text from a local rules list in supported editor writes.",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT"
+}

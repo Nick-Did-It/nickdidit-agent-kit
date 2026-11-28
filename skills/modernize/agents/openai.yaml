@@ -1,0 +1,6 @@
+interface:
+  display_name: "Modernize PR"
+  short_description: "Reassess and rebase a named PR or branch"
+  default_prompt: "Use $modernize to assess this PR against the current base before rebasing."
+policy:
+  allow_implicit_invocation: false

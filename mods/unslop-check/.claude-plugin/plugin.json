@@ -1,0 +1,10 @@
+{
+  "name": "unslop-check",
+  "version": "0.1.0",
+  "description": "Flag common prose patterns in Markdown writes or a draft supplied to /unslop-check.",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT"
+}

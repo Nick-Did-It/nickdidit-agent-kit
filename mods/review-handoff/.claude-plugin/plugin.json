@@ -1,0 +1,10 @@
+{
+  "name": "review-handoff",
+  "version": "0.1.0",
+  "description": "Save the branch diff and written scope in a local file for independent review.",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT"
+}

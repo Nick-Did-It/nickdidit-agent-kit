@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "nickdidit-agent-kit",
+  "version": "0.1.0",
+  "description": "Claude Code plugins and workflow skills for prompt cache tracking, long-session handoffs, macOS memory monitoring, and independent code review.",
+  "owner": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "plugins": [
+    {
+      "name": "cache-tax",
+      "description": "Show estimated prompt-cache warmth and cache rewrite cost. Explicit keepwarm requests send paid pings.",
+      "source": "./mods/cache-tax",
+      "category": "productivity",
+      "version": "0.1.0"
+    },
+    {
+      "name": "relay",
+      "description": "Show when context reaches 80k or 150k tokens and prepare a handoff note on request.",
+      "source": "./mods/relay",
+      "category": "productivity",
+      "version": "0.1.0"
+    },
+    {
+      "name": "mem-gauge",
+      "description": "Show macOS memory pressure, swap, and Claude and Codex process counts.",
+      "source": "./mods/mem-gauge",
+      "category": "productivity",
+      "version": "0.2.0"
+    },
+    {
+      "name": "git-plain",
+      "description": "Describe the current Git branch, local changes, and upstream tracking state.",
+      "source": "./mods/git-plain",
+      "category": "development",
+      "version": "0.1.0"
+    },
+    {
+      "name": "review-handoff",
+      "description": "Save the branch diff and written scope in a local file for independent review.",
+      "source": "./mods/review-handoff",
+      "category": "development",
+      "version": "0.1.0"
+    },
+    {
+      "name": "rules-watch",
+      "description": "Flag literal text from a local rules list in supported editor writes.",
+      "source": "./mods/rules-watch",
+      "category": "security",
+      "version": "0.1.0"
+    },
+    {
+      "name": "unslop-check",
+      "description": "Flag common prose patterns in Markdown writes or a draft supplied to /unslop-check.",
+      "source": "./mods/unslop-check",
+      "category": "productivity",
+      "version": "0.1.0"
+    }
+  ]
+}

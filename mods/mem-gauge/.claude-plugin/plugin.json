@@ -1,0 +1,11 @@
+{
+  "name": "mem-gauge",
+  "version": "0.2.0",
+  "description": "Show macOS memory pressure, swap, and Claude and Codex process counts.",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT"
+}

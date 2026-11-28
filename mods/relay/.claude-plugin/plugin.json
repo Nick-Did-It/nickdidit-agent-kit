@@ -1,0 +1,10 @@
+{
+  "name": "relay",
+  "version": "0.1.0",
+  "description": "Show when context reaches 80k or 150k tokens and prepare a handoff note on request.",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "git-plain",
+  "version": "0.1.0",
+  "description": "Describe the current Git branch, local changes, and upstream tracking state.",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT"
+}
