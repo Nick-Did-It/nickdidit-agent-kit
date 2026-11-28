@@ -29,7 +29,9 @@ report_matches() {
     hits="$(printf '%s\n' "$hits" | sed -E "s#$ignore_pattern##g" | grep -E -- "$pattern" || true)"
   fi
   if [[ -n "$hits" ]]; then
-    printf 'FAIL [%s]:\n%s\n\n' "$label" "$hits" >&2
+    local count
+    count="$(printf '%s\n' "$hits" | wc -l | tr -d ' ')"
+    printf 'FAIL [%s]: %s matching line(s) in tracked files or history. Matched text is hidden.\n' "$label" "$count" >&2
     FAIL=1
   fi
 }
