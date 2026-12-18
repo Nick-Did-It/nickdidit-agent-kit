@@ -32,10 +32,10 @@ async function pitch($: any, brief: string, l: (typeof LENSES)[number]): Promise
 async function runRiff($: any, raw: string): Promise<{ text: string; full: string }> {
   let brief = raw.trim()
   if (!brief) return { text: 'Usage: /riff <brief text or path to brief file>', full: 'No brief given.' }
-  if (!/\s/.test(brief)) {
+  if (!/\s/.test(brief) && !brief.startsWith('/') && !brief.split('/').includes('..')) {
     try {
       const top = (await $.process.run(['git', 'rev-parse', '--show-toplevel'])).stdout.trim()
-      brief = String(await $.fs.read(brief.startsWith('/') ? brief : `${top}/${brief}`))
+      if (top) brief = String(await $.fs.read(`${top}/${brief}`))
     } catch {}
   }
   await update($, state, () => ({ brief, directions: [], status: 'thinking' as const }))
@@ -90,7 +90,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection={wide ? 'row' : 'column'} gap={1}>
         {s.directions.map(d => (
-          <Box flexDirection="column" flexGrow={1} borderStyle="round" paddingX={1}>
+          <Box key={d.name} flexDirection="column" flexGrow={1} borderStyle="round" paddingX={1}>
             <Text bold>{d.name}</Text>
             <Text>{d.text}</Text>
           </Box>
