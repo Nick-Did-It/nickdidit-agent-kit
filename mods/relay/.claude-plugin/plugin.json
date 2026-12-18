@@ -1,7 +1,7 @@
 {
   "name": "relay",
-  "version": "0.1.0",
-  "description": "Show when context reaches 80k or 150k tokens and prepare a handoff note on request.",
+  "version": "0.2.0",
+  "description": "Measure real context size, warn at 160k and 220k tokens, and trigger a local handoff note with /relay.",
   "author": {
     "name": "Nick",
     "url": "https://github.com/Nick-Did-It"

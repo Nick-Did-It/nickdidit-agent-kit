@@ -1,0 +1,11 @@
+{
+  "name": "riff",
+  "version": "0.1.0",
+  "description": "Pitch three distinct creative directions (Safe bet, Bold swing, Heart) side by side on a brief before building.",
+  "author": {
+    "name": "Nick",
+    "url": "https://github.com/Nick-Did-It"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

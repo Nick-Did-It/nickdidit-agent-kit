@@ -1,13 +1,20 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "nickdidit-agent-kit",
-  "version": "0.1.0",
-  "description": "Claude Code plugins for prompt cache tracking, long-session handoffs, macOS memory monitoring, and independent code review.",
+  "version": "0.2.0",
+  "description": "Agent skills, standalone workflow tools, plain-words guides, and Claude Code plugins for long coding runs, creative direction, and independent review.",
   "owner": {
     "name": "Nick",
     "url": "https://github.com/Nick-Did-It"
   },
   "plugins": [
+    {
+      "name": "riff",
+      "description": "Pitch three contrasting creative directions (Safe bet, Bold swing, Heart) side by side before building.",
+      "source": "./mods/riff",
+      "category": "productivity",
+      "version": "0.1.0"
+    },
     {
       "name": "cache-tax",
       "description": "Show estimated prompt-cache warmth and cache rewrite cost. Explicit keepwarm requests send paid pings.",
@@ -17,10 +24,10 @@
     },
     {
       "name": "relay",
-      "description": "Show when context reaches 80k or 150k tokens and prepare a handoff note on request.",
+      "description": "Measure real context size, warn at 160k and 220k tokens, and trigger a local handoff note with /relay.",
       "source": "./mods/relay",
       "category": "productivity",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "name": "mem-gauge",
