@@ -11,7 +11,7 @@ Verify live model parameters, entitlements, and credit prices in the Higgsfield 
 Run Google tools and Higgsfield as one three-stage pipeline rather than competing subscriptions:
 
 1. **Stage 1, Google stack (volume and proofs):** Use Gemini, Google Flow (Nano Banana 3 transparent PNGs, Veo 3.1 Frames-to-Video and Ingredients-to-Video, Scene Builder), Flow Music (Lyria), and Colab GPUs (ComfyUI, FLUX, Wan, LTX, Blender Cycles, LoRA training) for high-volume stills, speaking proofs, bulk physics B-roll, and open-weight renders.
-2. **Stage 2, Higgsfield (surgical hero control):** Bring approved stills or local 3D blockouts into Higgsfield only for the 1 to 3 hero capabilities Google does not offer.
+2. **Stage 2, Higgsfield (targeted hero control):** Bring approved stills or local 3D blockouts into Higgsfield only for the 1 to 3 hero capabilities where Higgsfield beats the Google and Colab stack on capability or turnaround speed.
 3. **Stage 3, Local finishing:** Composite real brand logos and typography in code (Remotion or ffmpeg), replace generated ambience with a real sound mix, and check lip-sync at full 24 fps playback.
 
 | Capability | Google Gemini / Flow / Colab | Higgsfield | Tandem winner |
@@ -19,11 +19,11 @@ Run Google tools and Higgsfield as one three-stage pipeline rather than competin
 | High-volume stills, transparent PNGs, bulk physics B-roll, GPU renders | Covered natively (Flow + Colab) | Paid credits per generation | **Google first** |
 | Non-Google frontier models in one suite | Google models only | Seedance 2.5, Kling 3.0/4.0/4.5, Meta Muse Video 2.0, MAGI-2, Soul 2.0, Soul Cinema, Seedream 5.5, GPT Image 2.6, Recraft V4.1 | **Higgsfield only** |
 | 3D camera-path locking (`@video1` + multi-still anchors) | Veo 3.1 has no driving 3D camera-path video input alongside multiple still anchors | `seedance_2_5` `omni_reference` accepts up to 10 video references, 30 image references, and 10 audio references | **Higgsfield only** |
-| Persistent cross-shot character identity (>3 refs) | Veo Ingredients caps at 3 static reference images per clip | Soul ID, Cinema Studio `@Elements` (up to 30 to 50 refs, auto-attach header), and Seedream 5.5 three-panel sheets | **Higgsfield only** |
+| Persistent cross-shot character identity (>3 refs) | Veo Ingredients caps at 3 static refs; Colab supports character LoRA training (`ai-toolkit`/`kohya`, requires setup) | Soul ID, Cinema Studio `@Elements` (up to 30 to 50 refs, auto-attach header), and Seedream 5.5 three-panel sheets | **Higgsfield for speed and ease; Colab LoRA when setup time is fine** |
 | Virtual camera rig, lens, aperture, and film-era controls | Prompt-driven camera direction only | Cinema Studio 4.0 UI controls (lens, focal length, aperture, pace, crash zoom, crane, Snorricam, FPV) | **Higgsfield only** |
 | Cheap 480p draft to exact 1080p final upgrade | Re-renders bill a fresh generation | Seedance 2.5 `draft: true` at 480p, finalizing only kept takes at 1080p within 7 days via `draft_job_id` | **Higgsfield only** |
-| Full-body character swap on real footage | Not available | Recast / Recast Studio preserves filmed gestures, timing, and expressions on a new character | **Higgsfield only** |
-| Post-pass lip-sync to an external audio recording | Not available as a standalone post-pass | Lipsync Studio (Sync Lipsync 3, Speak, Infinite Talk) | **Higgsfield only** |
+| Full-body character swap on real footage | Colab supports open-weight Wan 2.2 Animate (high VRAM, requires setup) | Recast / Recast Studio preserves filmed gestures, timing, and expressions on a new character | **Higgsfield for speed and ease; Colab when setup time is fine** |
+| Post-pass lip-sync to an external audio recording | Colab supports open-weight Wan 2.2 S2V and InfiniteTalk (requires setup) | Lipsync Studio (Sync Lipsync 3, Speak, Infinite Talk) | **Higgsfield for speed and ease; Colab when setup time is fine** |
 | Winning-ad hook/CTA remixing | Not available | Marketing Studio, Ad Multiplier Recreate (`sections` mode), and Katana | **Higgsfield only** |
 | Agentic MCP and CLI quoting and generation | Google Flow is browser-only | Official Higgsfield MCP and `@higgsfield/cli` | **Higgsfield only** |
 
@@ -51,7 +51,7 @@ Assign each image model one specific job instead of forcing one model across eve
 |---|---|---|
 | Cast a new realistic person from text | **Soul 2.0** (`soul_2`) | Natural skin texture and daylight realism; not built to preserve a face from a reference |
 | Architectural and 3/4-angle location plates | **Soul Cinema** (`soul_cinematic`) | Supports 21:9; frame buildings at a 3/4 angle so a side wall holds depth on camera moves |
-| 3-panel character sheets, wardrobe swaps, prop sheets, composites | **Seedream 5.5** (`seedream_5_5`) | Up to 10 refs; surgical edits without drifting layout; text-only faces can look too smooth |
+| 3-panel character sheets, wardrobe swaps, prop sheets, composites | **Seedream 5.5** (`seedream_5_5`) | Up to 10 refs; targeted edits without drifting layout; text-only faces can look too smooth |
 | Centered lettering on fictional mockups | **GPT Image 2.6 Sunburst** (`gpt_image_2_6`) | Crisp text on mockups; flatter light on human faces (avoid for photoreal people) |
 | Clean silhouettes and transparent plates | **Nano Banana Pro / 3** | Strong on clean product silhouettes; weaker on realistic human faces than Soul 2.0 plus Seedream 5.5 |
 | Palette-locked vector/stylized plates | **Recraft V4.1** | Locks explicit hex color palettes cleanly |
