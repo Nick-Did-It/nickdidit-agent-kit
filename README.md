@@ -38,6 +38,7 @@ Zero third-party dependencies (Python 3.9+ stdlib or vanilla JS).
 
 ## Guides
 
+- [Higgsfield in plain words and tandem workflow guide](docs/higgsfield-plain-words.md) — studios, models, `@Elements`, Blender `@video1` camera locks, and pairing Higgsfield cleanly with Google Flow, Gemini, and Colab GPUs.
 - [One render at a time](docs/one-render-at-a-time.md) — architecture for keeping heavy local renders from crashing a 16 GB Apple Silicon Mac without blocking short previews.
 - [Token thrift](docs/token-thrift.md) — keeping long agent sessions fast and economical.
 - [Cross-model review](docs/cross-model-review.md) — running bounded, read-only independent reviews across model families.
