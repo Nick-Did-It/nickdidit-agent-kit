@@ -1,6 +1,6 @@
 # nickdidit-agent-kit
 
-Agent skills, zero-dependency utilities, plain-words technical guides, and optional Claude Code plugins by Nick (nickdidit, [Nick-Did-It](https://github.com/Nick-Did-It)).
+Agent skills, zero-dependency utilities, workflow guides, and optional Claude Code plugins by Nick (nickdidit, [Nick-Did-It](https://github.com/Nick-Did-It)).
 
 Use the **skills**, **tools**, and **guides** with Claude Code, Codex, Gemini, or any agent harness that reads `SKILL.md` files. Use the **plugins (`mods/`)** if you run Claude Code with the mods API enabled.
 
@@ -41,12 +41,9 @@ Zero third-party dependencies (Python 3.9+ stdlib or vanilla JS).
 | [loose-ends](tools/loose-ends/README.md) | Read-only Markdown and skill hygiene scanner: finds orphan notes, open checklists/TODOs, superseded `vN/` folders, unmentioned skill reference files, and broken relative links. |
 | [skill-lint](tools/skill-lint/README.md) | Validates `SKILL.md` YAML frontmatter, enforces a combined description byte budget so harnesses do not silently evict skills, and runs optional offline routing benchmarks. |
 | [render-queue](tools/render-queue/README.md) | Standalone macOS `SIGSTOP`/`SIGCONT` queue that runs one heavy local render (`blender -b`, `ffmpeg`, `demucs`, browser/script renders) at a time while joining piped stages with `lsof`. |
-| [knobs.js](tools/knobs/README.md) | 45-line drop-in live slider overlay for web animations, shaders, and prototypes with a **Copy changes** button (`speed: 1 -> 1.4`) to feed exact tuned values back to an agent. |
 
-## Guides and plain-words cheat sheets
+## Guides
 
-- [Blender in plain words](docs/blender-plain-words.md) — everyday visual, lighting, camera, and sound-reactive phrasing mapped to exact Blender 4.5/5.4 operators, nodes, and script notes.
-- [Colab GPU and AI media in plain words](docs/colab-gpu-plain-words.md) — GPU cards (`T4`/`L4`/`G4`/`A100`/`H100`), `google-colab-cli` gotchas (`--timeout 0`), and commercial vs non-commercial open media weights.
 - [One render at a time](docs/one-render-at-a-time.md) — architecture for keeping heavy local renders from crashing a 16 GB Apple Silicon Mac without blocking short previews.
 - [Token thrift](docs/token-thrift.md) — keeping long agent sessions fast and economical.
 - [Cross-model review](docs/cross-model-review.md) — running bounded, read-only independent reviews across model families.

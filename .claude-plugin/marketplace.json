@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "nickdidit-agent-kit",
   "version": "0.2.0",
-  "description": "Agent skills, standalone workflow tools, plain-words guides, and Claude Code plugins for long coding runs, creative direction, and independent review.",
+  "description": "Agent skills, standalone workflow tools, guides, and Claude Code plugins for long coding runs, creative direction, and independent review.",
   "owner": {
     "name": "Nick",
     "url": "https://github.com/Nick-Did-It"
