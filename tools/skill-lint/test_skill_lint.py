@@ -52,13 +52,15 @@ class SkillLintTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             long_body = "  " + ("word " * 70).strip()
             self.make_skill(tmp, "folded", f"---\nname: folded\ndescription: >-\n{long_body}\n---\n# Folded\n")
+            colon_body = "  see https://example.com and " + ("word " * 70).strip()
+            self.make_skill(tmp, "wrapped", f"---\nname: wrapped\ndescription: Start\n{colon_body}\n---\n# Wrapped\n")
             orig = sl._pyyaml
             sl._pyyaml = None
             try:
                 _, errors = sl.lint_skills(tmp, max_desc=280)
             finally:
                 sl._pyyaml = orig
-            self.assertTrue(any("description is" in e and "limit 280" in e for e in errors))
+            self.assertEqual(len([e for e in errors if "limit 280" in e]), 2)
 
     def test_repo_skills_pass_budget(self):
         repo_skills = pathlib.Path(__file__).resolve().parents[2] / "skills"

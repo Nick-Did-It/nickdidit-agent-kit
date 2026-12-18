@@ -74,7 +74,7 @@ def _parse_frontmatter_fallback(raw):
         else:
             parts = [val] if val else []
             i += 1
-            while i < len(lines) and lines[i] and lines[i][0] in (" ", "\t") and ":" not in lines[i].lstrip():
+            while i < len(lines) and lines[i] and lines[i][0] in (" ", "\t"):
                 parts.append(lines[i].strip())
                 i += 1
             val = " ".join(parts).strip()

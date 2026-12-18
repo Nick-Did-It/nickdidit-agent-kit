@@ -6,7 +6,7 @@ Describe the visual, motion, camera, light, or sound result you want in everyday
 
 Checked against Blender 5.4 Alpha (with Blender 4.5 LTS notes where names differ). Starting values are baselines to test on your scene.
 
-Sections: [1 Sound](#1-sound-drives-the-picture) · [2 Faces](#2-faces-and-shapes) · [3 Motion](#3-motion-and-timing) · [4 Camera](#4-camera) · [5 Light](#5-light) · [6 Surfaces](#6-surfaces-and-looks) · [7 Render](#7-render-and-output) · [8 Phrases](#8-ready-to-paste-phrases) · [9 Template](#9-audio-reactive-product-loop-template) · [10 Script notes](#10-script-notes-for-builders)
+Sections: [1 Sound](#1-sound-drives-the-picture) · [2 Faces](#2-faces-and-shapes) · [3 Motion](#3-motion-and-timing) · [4 Camera](#4-camera) · [5 Light](#5-light) · [6 Surfaces](#6-surfaces-and-looks) · [7 Render](#7-render-and-output) · [8 Phrases](#8-ready-to-paste-phrases) · [9 Script notes](#9-script-notes-for-builders)
 
 ## 1. Sound drives the picture
 
@@ -20,7 +20,7 @@ Put a value on a curve, then bake audio into that curve. Anything with a keyfram
 | "Only react to the loud hits" | **Threshold**, or **Square** with **Square Threshold** | "Use Square so it is on or off, with the threshold set so only main hits trigger." |
 | "Build up over the whole song" | **Accumulate** | "Turn on Accumulate so the value only climbs as the song plays." |
 | "Count the hits" | **Square** + **Accumulate** together | "Make a hit counter from the kick stem: Square and Accumulate both on so it steps by one per hit." |
-| "Switch on every hit, no fade" | Hit counter, or **Constant** interpolation on hand-set keys | "Make a hit counter from the kick stem, then switch to the next expression on each count." |
+| "Switch state on every hit, no fade" | Hit counter, or **Constant** interpolation on hand-set keys | "Make a hit counter from the kick stem, then step to the next state on each count." |
 | "Let me tweak the baked motion" | **Samples to Keys** (same Channel menu) | "After baking, convert the samples to keys so I can edit them." |
 | "One beat drives lots of things" | **Custom property + Drivers** | "Bake the kick onto a custom property called Kick on an Empty, then drive scale, glow, and focus from Kick with drivers." |
 | "Make the reaction bigger or smaller" | **Driver expression** | "Use a driver expression like `kick * 3 + 1` so it never drops below full size." |
@@ -40,7 +40,7 @@ Blend shapes are called shape keys in Blender. Each one is a saved deformation o
 | "Push it past 100%" | Shape key **Range Min / Max** | "Set the shape key Max to 1.5 so the expression can push past 100%." |
 | "Copy one side to the other" | **New Combined**, then **Flip** (Shape Key menu) | "Sculpt the left eyebrow, make a New Combined copy with only that key active, then Flip the copy for the right." Needs a symmetrical mesh. |
 | "Mix two faces into a new one" | **New Combined** | "Make a new shape key from the current mix of Angry and Shout." |
-| "New color with each face" | **Color Ramp** set to **Constant**, driven by the same value | "Put five colors in a Constant Color Ramp and drive its position from the expression index." |
+| "Step colors from one value" | **Color Ramp** set to **Constant**, driven by a custom property | "Put five colors in a Constant Color Ramp and drive its position from a stepped value." |
 
 ## 3. Motion and timing
 
@@ -147,19 +147,7 @@ Most controls live on the **Principled BSDF** node.
 - "Change one setting at a time and show a before and after still."
 - "Render stills at frames 1, 120, and 240 before rendering the full clip."
 
-## 9. Audio-reactive product loop template
-
-Fill the `[brackets]` and paste to an agent:
-
-> **Scene.** In Blender `[5.4]`, build a `[matte ceramic vessel / brushed metal bottle]` centered on a shadow-catcher floor, keeping the `.blend` editable.
->
-> **Sound.** Set `[12]` seconds at `[24]` fps. Add `[track.wav]` as a sound strip at frame 1 with Sync to Audio. Bake `[kick.wav]` onto a custom property `Kick` on an Empty using Sound to Samples (`30–120 Hz`, short attack/release), then drive `[rim light power and a subtle scale pulse]` from `Kick`.
->
-> **Camera and light.** `[50 mm]` lens orbiting 360 degrees via a parent Empty with Cycles extrapolation, Depth of Field on at F-Stop `[2.8]` focused on the hero object. Motivated strip key light, soft fill, and crisp rim light with `AgX - Punchy`.
->
-> **Preview first.** Render stills at frames `1`, `144`, and `288` in EEVEE at 50% size before running a Cycles PNG sequence.
-
-## 10. Script notes for builders
+## 9. Script notes for builders
 
 `sound_to_samples` needs a Graph Editor area, a selected curve, and one existing keyframe. Tested headless (`blender -b --factory-startup`) on Blender 5.4 Alpha (`wav` must be an absolute path):
 

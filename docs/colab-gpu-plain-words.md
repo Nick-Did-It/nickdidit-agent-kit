@@ -40,7 +40,7 @@ Verify current compute-unit rates and model licenses before commercial productio
 | "Base model file" | **Checkpoint** | Main `.safetensors` weights | Per model | Inherits model license |
 | "Style / character add-on" | **LoRA** | Small adapter trained on 15–40 images | Train on L4/A100 | Inherits base model license |
 | "Same pose / follow sketch" | **ControlNet** | Locks layout to pose, depth, edge, or sketch maps | L4 | Per-model |
-| "Make it sharper" | **Real-ESRGAN / 4x-UltraSharp** | Image upscaling | T4 | Real-ESRGAN BSD-3 |
+| "Make it sharper" | **Real-ESRGAN / 4x-UltraSharp** | Image upscaling | T4 | Real-ESRGAN: BSD-3 (commercial OK); 4x-UltraSharp: **CC BY-NC-SA** (non-commercial) |
 | "Fast commercial FLUX" | **FLUX.1-schnell** | 4-step image generation | T4 / L4 (fp8) | Apache 2.0 (commercial OK) |
 | "Compact commercial FLUX" | **FLUX.2 klein 4B** | ~8 GB, strong quality | T4 / L4 | Apache 2.0 (commercial OK) |
 | "Dev FLUX weights" | **FLUX.1-dev / FLUX.2-dev / Kontext-dev** | Higher quality | L4 / G4 | **NC (non-commercial)** — private tests only |
