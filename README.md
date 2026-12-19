@@ -16,6 +16,13 @@ Keep skill folders flat under `~/.claude/skills/` (Claude Code) or `~/.agents/sk
 | [takeover](skills/takeover/SKILL.md) | Continue a named branch, worktree, pull request, or agent session with explicit dirty-work transfer and independent review. |
 | [modernize](skills/modernize/SKILL.md) | Decide whether an old branch or PR should be rebased, reworked, or closed against the live base branch. |
 | [overnight-render](skills/overnight-render/SKILL.md) | Keep an unattended macOS render or long local job alive with `caffeinate`, its own process group, log, and PID file. |
+| [brain-audit](skills/brain-audit/SKILL.md) | Run a read-only multi-agent workspace sweep across git/worktrees, Turn-0 skill budgets, duplicate MCPs, disk/runtime checks, broken links, and trapped auto-memories. |
+
+### Local security
+
+| Skill | Use it to |
+| --- | --- |
+| [red-team-local](skills/red-team-local/SKILL.md) | Run offline security, exploit, cost-DoS, and public-release leak audits on your own repos using official local Ollama installs (Qwen 3.5 or Gemma 4) and static checks. |
 
 ### Thinking and reframing
 
@@ -35,6 +42,7 @@ Zero third-party dependencies (Python 3.9+ stdlib or vanilla JS).
 | [loose-ends](tools/loose-ends/README.md) | Read-only Markdown and skill hygiene scanner: finds orphan notes, open checklists/TODOs, superseded `vN/` folders, unmentioned skill reference files, and broken relative links. |
 | [skill-lint](tools/skill-lint/README.md) | Validates `SKILL.md` YAML frontmatter, enforces a combined description byte budget so harnesses do not silently evict skills, and runs optional offline routing benchmarks. |
 | [render-queue](tools/render-queue/README.md) | Standalone macOS `SIGSTOP`/`SIGCONT` queue that runs one heavy local render (`blender -b`, `ffmpeg`, `demucs`, browser/script renders) at a time while joining piped stages with `lsof`. |
+| [red-team-local](tools/red-team-local/README.md) | Offline local Ollama code-audit runner (`redteam_local.py`) with symlink/secret filtering, `--dry-run` preview, and loopback-only host enforcement. |
 
 ## Guides
 
@@ -81,6 +89,7 @@ Run all tool tests and the pre-push safety check:
 python3 -m unittest discover -s tools/loose-ends
 python3 -m unittest discover -s tools/skill-lint
 python3 -m unittest discover -s tools/render-queue
+python3 -m unittest discover -s tools/red-team-local
 python3 tools/skill-lint/skill_lint.py skills
 ./scripts/check-public.sh
 ```
