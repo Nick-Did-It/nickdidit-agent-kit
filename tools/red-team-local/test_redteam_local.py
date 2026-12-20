@@ -109,6 +109,24 @@ class RedTeamLocalTests(unittest.TestCase):
             self.assertEqual(len(bundle["included"]), 1)
             self.assertTrue(any(item["reason"] == "bundle-limit" for item in bundle["skipped"]))
 
+    def test_deep_stage_and_backward_compatible_alias(self):
+        self.assertEqual(redteam_local.parse_args(["--repo", ".", "--stage", "deep"]).stage, "deep")
+        self.assertEqual(redteam_local.parse_args(["--repo", ".", "--stage", "exploit"]).stage, "deep")
+        self.assertEqual(
+            redteam_local.build_messages("deep", "sample"),
+            redteam_local.build_messages("exploit", "sample"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            (root / "app.py").write_text("x = 1\n", encoding="utf-8")
+            for raw_stage in ("deep", "exploit"):
+                stdout = io.StringIO()
+                with mock.patch("sys.stdout", stdout):
+                    rc = redteam_local.main(["--repo", str(root), "--stage", raw_stage, "--dry-run"])
+                self.assertEqual(rc, 0)
+                self.assertEqual(json.loads(stdout.getvalue())["stage"], "deep")
+
 
 class OllamaRequestHardeningTests(unittest.TestCase):
     CALL = dict(

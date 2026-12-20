@@ -4,7 +4,7 @@
 Zero third-party dependencies (Python 3.9+ standard library only).
 Builds a sanitized, line-numbered code bundle of a local repository (skipping
 symlinks, binaries, build directories, credential filenames, and files matching
-common secret patterns) and runs a structured security/exploit audit against
+common secret patterns) and runs a structured defensive security audit against
 loopback Ollama (http://127.0.0.1:11434) using official open-weight models
 such as qwen3.5:9b or gemma4:12b.
 """
@@ -118,11 +118,11 @@ STAGE_PROMPTS = {
 Focus on TRIAGE (client integrity, state bugs, and local tampering):
 1. Save-file, localStorage, IndexedDB, or config tampering (unlocking items or levels, score or currency manipulation, progression bypass).
 2. Client-side authority bugs (trusting client clocks, client-calculated RNG or scores, hidden state readable in memory or client bundles).
-3. State-machine and edge-case breaks (race conditions, double-claims, negative values, soft-locks, NaN or integer overflow exploits).
+3. State-machine and edge-case breaks (race conditions, double-claims, negative values, soft-locks, NaN or integer overflow bugs).
 4. Accidental leaks in client bundles (debug flags, admin bypasses, hardcoded internal URLs or notes).""",
-    "exploit": """You are a local application security auditor reviewing the repository owner's own source code with explicit authorization.
+    "deep": """You are a local application security auditor reviewing the repository owner's own source code with explicit authorization.
 
-Focus on EXPLOIT (network, server, input, and resource abuse vectors):
+Focus on DEEP DEFENSIVE AUDIT (network, server, input, and resource abuse vectors):
 1. Injection flaws (XSS/DOM injection in web UI, SQL/NoSQL injection, command injection, unsafe eval or deserialization).
 2. Auth, session, WebSocket, and API flaws (IDOR, missing ownership checks, replay attacks, unauthenticated admin or write endpoints).
 3. Input and cost/DoS abuse (missing rate limits or IPv6 /64 bucketing, oversized payloads, unbounded file or audio uploads, hung fetches/sockets, path traversal, zip slip).
@@ -134,16 +134,24 @@ A. Client and gameplay integrity (save/state tampering, client-side trust, RNG/s
 B. Application, API, and network security (injection, auth/API/WebSocket abuse, replay/rate-limit and cost-DoS gaps, file/upload abuse, path traversal, CORS/CSP, leaked secrets).""",
 }
 
+STAGE_ALIASES = {
+    "exploit": "deep",
+}
+
 REPORT_FORMAT_INSTRUCTIONS = """
 Return a concise, concrete Markdown report using ONLY evidence from the provided files. Never invent file paths or line numbers.
 For each finding, include:
 - **Severity:** Critical | High | Medium | Low
 - **Where:** exact relative path and symbol or line range
-- **How to break it:** step-by-step local repro or exploit input
+- **How to verify:** step-by-step local reproduction input
 - **Concrete fix:** smallest code change that closes the hole
 
 End with a 3-item **Top Fix Order** ranked by real impact. If a section has no real issues, write "None found in the reviewed files."
 """
+
+
+def normalize_stage(stage: str) -> str:
+    return STAGE_ALIASES.get(stage, stage)
 
 
 def is_blocked_name(filename: str) -> bool:
@@ -280,7 +288,8 @@ def collect_repo_bundle(
 
 
 def build_messages(stage: str, bundle_text: str) -> list[dict]:
-    system_prompt = STAGE_PROMPTS[stage].strip() + "\n" + REPORT_FORMAT_INSTRUCTIONS.strip()
+    canonical_stage = normalize_stage(stage)
+    system_prompt = STAGE_PROMPTS[canonical_stage].strip() + "\n" + REPORT_FORMAT_INSTRUCTIONS.strip()
     user_prompt = (
         "Audit the following codebase snapshot. Cite exact file paths and line numbers "
         "from the numbered listings below.\n\n" + bundle_text
@@ -344,9 +353,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--repo", required=True, help="Path to your local repository to audit.")
     parser.add_argument(
         "--stage",
-        choices=tuple(STAGE_PROMPTS.keys()),
+        choices=tuple(STAGE_PROMPTS.keys()) + tuple(STAGE_ALIASES.keys()),
+        metavar="{triage,deep,full}",
         default="triage",
-        help="Audit scope: triage (client/state), exploit (network/API/DoS), or full (both).",
+        help="Audit scope: triage (client/state), deep (network/API/DoS), or full (both).",
     )
     parser.add_argument(
         "--model",
@@ -393,7 +403,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Print included/skipped files and bundle size without calling Ollama.",
     )
     parser.add_argument("--out", help="Optional path to save the Markdown audit report.")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.stage = normalize_stage(args.stage)
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:

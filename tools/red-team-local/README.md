@@ -1,6 +1,6 @@
 # red-team-local
 
-Zero-dependency Python 3.9+ utility that collects a sanitized, line-numbered code snapshot of your own local repository and runs an offline security or exploit audit against local [Ollama](https://ollama.com/download).
+Zero-dependency Python 3.9+ utility that collects a sanitized, line-numbered code snapshot of your own local repository and runs an offline defensive security audit against local [Ollama](https://ollama.com/download).
 
 ## Official installs
 

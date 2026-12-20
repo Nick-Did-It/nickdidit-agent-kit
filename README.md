@@ -22,7 +22,7 @@ Keep skill folders flat under `~/.claude/skills/` (Claude Code) or `~/.agents/sk
 
 | Skill | Use it to |
 | --- | --- |
-| [red-team-local](skills/red-team-local/SKILL.md) | Run offline security, exploit, cost-DoS, and public-release leak audits on your own repos using official local Ollama installs (Qwen 3.5 or Gemma 4) and static checks. |
+| [red-team-local](skills/red-team-local/SKILL.md) | Run offline defensive security, cost-DoS, and public-release leak audits on your own repos using official local Ollama installs (Qwen 3.5 or Gemma 4) and static checks. |
 
 ### Thinking and reframing
 

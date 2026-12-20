@@ -1,6 +1,6 @@
 ---
 name: red-team-local
-description: Run offline security, exploit, cost-DoS, and pre-release leak audits on your own games, web apps, serverless workers, APIs, and public repos using official local Ollama models (Qwen 3.5 or Gemma 4) and static checks.
+description: Run offline defensive security, cost-DoS, and pre-release leak audits on your own games, web apps, serverless workers, APIs, and public repos using official local Ollama models (Qwen 3.5 or Gemma 4) and static checks.
 metadata:
   author: Nick
 ---
@@ -9,7 +9,7 @@ metadata:
 
 By Nick (nickdidit).
 
-Adversarial self-audit workflow for indie builders checking their own games, web apps, APIs, and public repositories before release, using local open-weight models and zero paid security APIs.
+Defensive self-audit workflow for indie builders checking their own games, web apps, APIs, and public repositories before release, using local open-weight models and zero paid security APIs.
 
 ## Official installs (verified sources only)
 
@@ -61,7 +61,7 @@ Use the zero-dependency local runner [tools/red-team-local/redteam_local.py](../
    ```bash
    python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage triage --model qwen3.5:9b
    ```
-3. Before a public demo, network feature, or release, run `--stage exploit` or `--stage full` (adding injection flaws, auth/session/WebSocket flaws, path traversal, upload abuse, and permissive CORS/CSP):
+3. Before a public demo, network feature, or release, run `--stage deep` or `--stage full` (adding injection flaws, auth/session/WebSocket flaws, path traversal, upload abuse, and permissive CORS/CSP):
    ```bash
    python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage full --model gemma4:12b --out redteam-report.md
    ```
