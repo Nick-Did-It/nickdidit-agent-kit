@@ -169,6 +169,25 @@ def is_loopback_host(url: str) -> bool:
         return False
 
 
+class _RedirectRefused(urllib.error.URLError):
+    """Raised when the Ollama endpoint answers with an HTTP redirect."""
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect so a request can never leave the host it was aimed at."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise _RedirectRefused(f"refused HTTP {code} redirect from {req.full_url}")
+
+
+def build_ollama_opener(url: str) -> urllib.request.OpenerDirector:
+    """Opener that refuses redirects and skips system HTTP proxies for loopback hosts."""
+    handlers: list = [_NoRedirectHandler()]
+    if is_loopback_host(url):
+        handlers.append(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener(*handlers)
+
+
 def collect_repo_bundle(
     repo_dir: Path,
     max_file_bytes: int,
@@ -302,8 +321,13 @@ def run_local_ollama(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        with build_ollama_opener(url).open(req, timeout=timeout_s) as resp:
             data = json.loads(resp.read().decode("utf-8"))
+    except _RedirectRefused as exc:
+        raise RuntimeError(
+            f"Ollama at {url} answered with a redirect, which is refused. "
+            f"Point --ollama-host at the Ollama server itself. Details: {exc}"
+        ) from exc
     except urllib.error.URLError as exc:
         raise RuntimeError(
             f"Could not reach Ollama at {url}. Start it with `ollama serve` (or "

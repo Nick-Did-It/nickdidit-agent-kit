@@ -2,11 +2,27 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
 import redteam_local
+
+
+def _serve(handler_cls):
+    server = HTTPServer(("127.0.0.1", 0), handler_cls)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread
+
+
+def _stop(server, thread):
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
 
 
 class RedTeamLocalTests(unittest.TestCase):
@@ -76,7 +92,7 @@ class RedTeamLocalTests(unittest.TestCase):
             fake_resp.read.return_value = json.dumps({"message": {"content": "None found."}}).encode("utf-8")
             fake_resp.__enter__.return_value = fake_resp
             out_file = Path(tmp) / "report.md"
-            with mock.patch("urllib.request.urlopen", return_value=fake_resp):
+            with mock.patch("urllib.request.OpenerDirector.open", return_value=fake_resp):
                 rc2 = redteam_local.main(
                     ["--repo", str(root), "--stage", "full", "--model", "gemma4:12b", "--out", str(out_file)]
                 )
@@ -92,6 +108,95 @@ class RedTeamLocalTests(unittest.TestCase):
             bundle = redteam_local.collect_repo_bundle(root, max_file_bytes=5000, max_bundle_bytes=450)
             self.assertEqual(len(bundle["included"]), 1)
             self.assertTrue(any(item["reason"] == "bundle-limit" for item in bundle["skipped"]))
+
+
+class OllamaRequestHardeningTests(unittest.TestCase):
+    CALL = dict(
+        messages=[{"role": "user", "content": "hi"}],
+        model="qwen3.5:9b",
+        num_ctx=4096,
+        timeout_s=5,
+    )
+
+    def test_redirect_is_refused_and_target_is_never_contacted(self):
+        target_hits = []
+
+        class Target(BaseHTTPRequestHandler):
+            def do_POST(self):
+                target_hits.append(self.path)
+                body = json.dumps({"message": {"content": "reached"}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        target, target_thread = _serve(Target)
+        target_url = f"http://127.0.0.1:{target.server_address[1]}/api/chat"
+
+        class Redirector(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.send_response(307)
+                self.send_header("Location", target_url)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        redirector, redirector_thread = _serve(Redirector)
+        try:
+            host = f"http://127.0.0.1:{redirector.server_address[1]}"
+            with self.assertRaises(RuntimeError) as ctx:
+                redteam_local.run_local_ollama(ollama_host=host, **self.CALL)
+            self.assertIn("redirect", str(ctx.exception))
+            self.assertEqual(target_hits, [])
+        finally:
+            _stop(redirector, redirector_thread)
+            _stop(target, target_thread)
+
+    def test_loopback_request_ignores_system_proxy(self):
+        seen = []
+
+        class Ollama(BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.append(self.path)
+                body = json.dumps({"message": {"content": "direct"}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server, thread = _serve(Ollama)
+        try:
+            host = f"http://127.0.0.1:{server.server_address[1]}"
+            # Point every proxy variable at a closed port; a proxied request would fail.
+            env = {k: "http://127.0.0.1:9" for k in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY")}
+            env["no_proxy"] = env["NO_PROXY"] = ""
+            with mock.patch.dict(os.environ, env):
+                out = redteam_local.run_local_ollama(ollama_host=host, **self.CALL)
+            self.assertEqual(out, "direct")
+            self.assertEqual(seen, ["/api/chat"])
+        finally:
+            _stop(server, thread)
+
+    def test_opener_keeps_system_proxies_for_explicit_remote_hosts(self):
+        env = {"https_proxy": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"}
+        with mock.patch.dict(os.environ, env):
+            loopback = redteam_local.build_ollama_opener("https://127.0.0.1:11434/api/chat")
+            remote = redteam_local.build_ollama_opener("https://example.com/api/chat")
+        has_proxy = lambda op: any(isinstance(h, urllib.request.ProxyHandler) for h in op.handlers)
+        # Loopback hosts get an empty ProxyHandler (no proxy hooks); an explicit remote
+        # host keeps the default env-driven proxy handler.
+        self.assertFalse(has_proxy(loopback))
+        self.assertTrue(has_proxy(remote))
+        for op in (loopback, remote):
+            self.assertTrue(any(isinstance(h, redteam_local._NoRedirectHandler) for h in op.handlers))
 
 
 if __name__ == "__main__":
