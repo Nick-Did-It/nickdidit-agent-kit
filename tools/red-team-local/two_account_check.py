@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 SKIP_PATH_RE = re.compile(
-    r"(?:^|[/._-])(?:log[-_]?out|sign[-_]?out|sign[-_]?off|delete|remove|destroy|revoke|unsubscribe)(?:$|[/._?&-]|[A-Z])",
+    r"(?:^|[/._-])(?:[lL]og[-_]?[oO]ut|[sS]ign[-_]?[oO]ut|[sS]ign[-_]?[oO]ff|[dD]elete|[rR]emove|[dD]estroy|[rR]evoke|[uU]nsubscribe)(?:$|[/._?&-]|[A-Z])",
 )
 SKIP_PATH_CI_RE = re.compile(
     r"(?:^|[/._-])(?:log[-_]?out|sign[-_]?out|sign[-_]?off|delete|remove|destroy|revoke|unsubscribe)(?:$|[/._?&-])",
@@ -137,7 +137,7 @@ def redirect_stays_loopback(base_origin: str, location: str, target_hostname: st
     loc = location.strip()
     if not loc:
         return True
-    if "\\" in loc:
+    if "\\" in loc or re.match(r"^(?:https?:)?/{3,}", loc, re.IGNORECASE):
         return False
     try:
         resolved = urllib.parse.urljoin(base_origin + "/", loc)
@@ -455,19 +455,27 @@ def run_checks(
         res_anon = send_loopback_get(target, path, auth_header=None, timeout_s=timeout_s)
         results.append(compare_endpoint(path, target.origin, res_a, res_b, res_anon, target.hostname))
 
+    def _is_2xx(status: Any) -> bool:
+        return isinstance(status, int) and 200 <= status < 300
+
     account_b_authenticated = True
     if user_b_header is not None:
-        a_2xx_rows = [r for r in results if isinstance(r["user_a_status"], int) and 200 <= r["user_a_status"] < 300]
-        b_2xx_rows = [r for r in results if isinstance(r["user_b_status"], int) and 200 <= r["user_b_status"] < 300]
-        if a_2xx_rows and not b_2xx_rows:
+        a_authed_rows = [
+            r for r in results if _is_2xx(r["user_a_status"]) and not _is_2xx(r["signed_out_status"])
+        ]
+        b_authed_rows = [
+            r for r in results if _is_2xx(r["user_b_status"]) and not _is_2xx(r["signed_out_status"])
+        ]
+        if a_authed_rows and not b_authed_rows:
             account_b_authenticated = False
             for row in results:
                 if row["verdict"] == "REFUSED" and row["next_step"] == "OK":
                     row["verdict"] = "PARTIAL"
                     row["next_step"] = "Partial"
                     row["note"] = (
-                        "Account B never returned 2xx on any checked path (header may be expired or wrong; "
-                        "include a route Account B can open, such as /api/me, to prove Account B is signed in)."
+                        "Account B never got a 2xx that a signed-out visitor could not get "
+                        "(header may be expired or wrong; include a private route Account B can open, "
+                        "such as /api/me, to prove Account B is signed in)."
                     )
 
     rank = {"Check": 0, "Verify": 1, "Retry": 2, "Partial": 3, "OK": 4, "Skipped": 5}
@@ -492,9 +500,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     if report.get("account_b_authenticated") is False:
         lines += [
-            "**PARTIAL COVERAGE:** Account B never returned 2xx on any checked path. "
+            "**PARTIAL COVERAGE:** Account B never got a 2xx that a signed-out visitor could not get. "
             "A stale or wrong Account B header can make cross-account leaks look refused; "
-            "include a route Account B can open (such as `/api/me`) to confirm sign-in.",
+            "include a private route Account B can open (such as `/api/me`) to confirm sign-in.",
             "",
         ]
     lines += [

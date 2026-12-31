@@ -160,6 +160,31 @@ class TwoAccountCheckTests(unittest.TestCase):
         finally:
             _stop(server, thread)
 
+    def test_stale_account_b_header_with_public_routes_still_marks_partial(self):
+        server = demo_app.create_server("127.0.0.1", 0)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            tok_a = demo_app.make_token("alice@example.com")
+            report = two_account_check.run_checks(
+                base_url=f"http://127.0.0.1:{port}",
+                paths=["/api/health", "/api/me", "/api/invoices/101", "/api/admin/export", "/api/DeleteAccount"],
+                user_a_header=("Cookie", f"session={tok_a}"),
+                user_b_header=("Cookie", "session=stale-invalid-token"),
+            )
+            self.assertFalse(report["account_b_authenticated"])
+            by_path = {r["path"]: r for r in report["results"]}
+            self.assertEqual(by_path["/api/invoices/101"]["verdict"], "PARTIAL")
+            self.assertEqual(by_path["/api/invoices/101"]["next_step"], "Partial")
+            self.assertEqual(by_path["/api/me"]["verdict"], "PARTIAL")
+            self.assertEqual(by_path["/api/DeleteAccount"]["verdict"], "SKIPPED")
+            md = two_account_check.render_markdown(report)
+            self.assertIn("PARTIAL COVERAGE", md)
+            self.assertIn("signed-out visitor could not get", md)
+        finally:
+            _stop(server, thread)
+
     def test_redirects_use_no_dns_and_do_not_hide_idor_on_signed_out_redirect(self):
         class RedirectApp(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -244,8 +269,10 @@ class TwoAccountCheckTests(unittest.TestCase):
             self.assertEqual(by_path["/idor-sso"]["next_step"], "Check")
             self.assertIn("redirecting off loopback", by_path["/idor-sso"]["note"])
 
-            # Malformed / backslash Locations fail closed without DNS or raising.
+            # Malformed / backslash / triple-slash Locations fail closed without DNS or raising.
             self.assertFalse(two_account_check.redirect_stays_loopback("http://127.0.0.1:8787", "/\\evil.example"))
+            self.assertFalse(two_account_check.redirect_stays_loopback("http://127.0.0.1:8787", "///evil.example"))
+            self.assertFalse(two_account_check.redirect_stays_loopback("http://127.0.0.1:8787", "http:///evil.example"))
             self.assertFalse(two_account_check.redirect_stays_loopback("http://127.0.0.1:8787", "http://[::1"))
             self.assertFalse(two_account_check.redirect_stays_loopback("http://127.0.0.1:8787", "http://127.0.0.1:abc"))
         finally:
