@@ -266,7 +266,7 @@ def compare_endpoint(
             return {
                 "path": safe,
                 "verdict": "ERROR",
-                "severity": "Low",
+                "next_step": "Retry",
                 "user_a_status": res_a.status,
                 "user_b_status": res_b.status if res_b else None,
                 "signed_out_status": res_anon.status if res_anon else None,
@@ -276,7 +276,7 @@ def compare_endpoint(
             return {
                 "path": safe,
                 "verdict": "REDIRECT-REFUSED",
-                "severity": "Medium",
+                "next_step": "Check",
                 "user_a_status": res_a.status,
                 "user_b_status": res_b.status if res_b else None,
                 "signed_out_status": res_anon.status if res_anon else None,
@@ -287,7 +287,7 @@ def compare_endpoint(
         return {
             "path": safe,
             "verdict": "SKIPPED",
-            "severity": "Info",
+            "next_step": "Skipped",
             "user_a_status": res_a.status,
             "user_b_status": res_b.status if res_b else None,
             "signed_out_status": res_anon.status if res_anon else None,
@@ -296,53 +296,54 @@ def compare_endpoint(
 
     notes: list[str] = []
     verdict = "REFUSED"
-    severity = "Info"
+    next_step = "OK"
 
-    def elevate(new_verdict: str, new_severity: str, note: str) -> None:
-        nonlocal verdict, severity
-        rank = {"High": 0, "Medium": 1, "Low": 2, "Info": 3}
+    def elevate(new_verdict: str, new_step: str, note: str) -> None:
+        nonlocal verdict, next_step
+        rank = {"Check": 0, "Verify": 1, "Retry": 2, "Partial": 3, "OK": 4, "Skipped": 5}
         notes.append(note)
-        if rank[new_severity] < rank[severity] or (verdict == "REFUSED" and rank[new_severity] == rank[severity]):
+        if rank[new_step] < rank[next_step] or (verdict == "REFUSED" and rank[new_step] == rank[next_step]):
             verdict = new_verdict
-            severity = new_severity
+            next_step = new_step
 
     if res_anon is not None and 200 <= res_anon.status < 300:
         ov = response_overlap(res_a.body, res_anon.body)
         if ov >= 0.7:
             elevate(
                 "OPEN-WITHOUT-AUTH",
-                "High",
+                "Check",
                 f"Signed-out GET returned HTTP {res_anon.status} with matching data (overlap {ov}); confirm whether this route is intentionally public.",
             )
         else:
             elevate(
                 "OPEN-WITHOUT-AUTH",
-                "Medium",
+                "Check",
                 f"Signed-out GET returned HTTP {res_anon.status} (overlap {ov}); confirm whether public access is expected.",
             )
     elif res_anon is not None and res_anon.status not in ENFORCED_CODES and res_anon.status not in REDIRECT_CODES:
-        elevate("UNCLEAR", "Low", f"Signed-out GET returned HTTP {res_anon.status}; verify manually.")
+        elevate("UNCLEAR", "Retry", f"Signed-out GET returned HTTP {res_anon.status}; verify manually.")
 
     if res_b is not None and 200 <= res_b.status < 300:
         ov = response_overlap(res_a.body, res_b.body)
         if ov >= 0.7:
             elevate(
                 "POSSIBLE-IDOR",
-                "High",
+                "Check",
                 f"Account B returned HTTP {res_b.status} with the same data as Account A (overlap {ov}); verify owner check if this is private.",
             )
         else:
             elevate(
                 "CHECK-SCOPE",
-                "Info",
+                "Verify",
                 f"Account B returned HTTP {res_b.status} with different data (overlap {ov}); typical for own-profile routes, confirm owner scoping.",
             )
     elif res_b is not None and res_b.status not in ENFORCED_CODES and res_b.status not in REDIRECT_CODES:
-        elevate("UNCLEAR", "Low", f"Account B returned HTTP {res_b.status}; verify manually.")
+        elevate("UNCLEAR", "Retry", f"Account B returned HTTP {res_b.status}; verify manually.")
 
     if not notes:
         if res_b is None or res_anon is None:
             verdict = "PARTIAL"
+            next_step = "Partial"
             notes.append("Only one comparison context ran; supply both Account B and signed-out checks for full coverage.")
         else:
             notes.append("Account B and signed-out requests were refused.")
@@ -350,7 +351,7 @@ def compare_endpoint(
     return {
         "path": safe,
         "verdict": verdict,
-        "severity": severity,
+        "next_step": next_step,
         "user_a_status": res_a.status,
         "user_b_status": res_b.status if res_b else None,
         "signed_out_status": res_anon.status if res_anon else None,
@@ -390,7 +391,7 @@ def run_checks(
                 {
                     "path": redact_path(path),
                     "verdict": "SKIPPED",
-                    "severity": "Info",
+                    "next_step": "Skipped",
                     "user_a_status": None,
                     "user_b_status": None,
                     "signed_out_status": None,
@@ -408,8 +409,8 @@ def run_checks(
         res_anon = send_loopback_get(target, path, auth_header=None, timeout_s=timeout_s)
         results.append(compare_endpoint(path, target.origin, res_a, res_b, res_anon))
 
-    rank = {"High": 0, "Medium": 1, "Low": 2, "Info": 3}
-    results.sort(key=lambda r: (rank.get(str(r["severity"]), 9), str(r["path"])))
+    rank = {"Check": 0, "Verify": 1, "Retry": 2, "Partial": 3, "OK": 4, "Skipped": 5}
+    results.sort(key=lambda r: (rank.get(str(r["next_step"]), 9), str(r["path"])))
     return {
         "origin": target.origin,
         "method": "GET",
@@ -429,7 +430,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         "Equal answers can be fine for public pages (such as health checks or public catalogs). "
         "Treat every flagged row as a lead and confirm in code whether the route holds private customer data.",
         "",
-        "| Severity | Verdict | Path | Account A | Account B | Signed out | Note |",
+        "| Next step | Verdict | Path | Account A | Account B | Signed out | Note |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for row in report["results"]:
@@ -439,10 +440,10 @@ def render_markdown(report: dict[str, Any]) -> str:
         b_st = "-" if row["user_b_status"] is None else str(row["user_b_status"])
         u_st = "-" if row["signed_out_status"] is None else str(row["signed_out_status"])
         lines.append(
-            f"| {row['severity']} | {row['verdict']} | `{path_cell}` | {a_st} | {b_st} | {u_st} | {note_cell} |"
+            f"| {row['next_step']} | {row['verdict']} | `{path_cell}` | {a_st} | {b_st} | {u_st} | {note_cell} |"
         )
     if not report["results"]:
-        lines.append("| Info | NONE | - | - | - | - | No paths supplied. |")
+        lines.append("| OK | NONE | - | - | - | - | No paths supplied. |")
     return "\n".join(lines) + "\n"
 
 
@@ -482,7 +483,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--user-a-header-env",
-        help="Env var name holding Account A's auth header (keeps tokens out of shell history).",
+        help="Env var name holding Account A's auth header (load via `read -rs` to keep tokens out of shell history).",
     )
     parser.add_argument(
         "--user-b-header",

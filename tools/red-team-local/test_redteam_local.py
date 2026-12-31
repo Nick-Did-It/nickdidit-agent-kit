@@ -2,6 +2,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -252,6 +253,56 @@ class RedTeamLocalTests(unittest.TestCase):
             self.assertGreaterEqual(len(hits), 1)
             serialized = json.dumps(hits)
             self.assertNotIn(fake_tok, serialized)
+
+    @unittest.skipUnless(shutil.which("gitleaks") and shutil.which("git"), "gitleaks and git required")
+    def test_gitleaks_detects_key_in_git_history_and_flags_shallow_clone_as_partial(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "history-repo"
+            src.mkdir()
+            git_env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            }
+            subprocess.run(["git", "init", "-q"], cwd=src, check=True, env=git_env)
+            fake_tok = "".join(["gh", "p_", "zY8xW6vU4tS2", "rQ0pO9nM7lK5", "jI3hG1fE9dC7"])
+            (src / "config.py").write_text(f'TOKEN = "{fake_tok}"\n', encoding="utf-8")
+            subprocess.run(["git", "add", "config.py"], cwd=src, check=True, env=git_env)
+            subprocess.run(["git", "commit", "-q", "-m", "add config"], cwd=src, check=True, env=git_env)
+
+            # Remove the key from the working tree so it exists ONLY in git history.
+            (src / "config.py").write_text('TOKEN = ""\n', encoding="utf-8")
+            subprocess.run(["git", "add", "config.py"], cwd=src, check=True, env=git_env)
+            subprocess.run(["git", "commit", "-q", "-m", "remove token"], cwd=src, check=True, env=git_env)
+
+            row, hits = redteam_local._run_gitleaks(src, dict(os.environ))
+            self.assertTrue(row["ok"], msg=row)
+            self.assertEqual(row["note"], "working tree + git history")
+            self.assertTrue(any("git commit" in h["message"] for h in hits), msg=hits)
+            self.assertNotIn(fake_tok, json.dumps(hits))
+
+            # Shallow clone (depth 1) misses commit 1 and must count as PARTIAL COVERAGE.
+            shallow = Path(tmp) / "shallow-repo"
+            subprocess.run(
+                ["git", "clone", "-q", "--depth", "1", f"file://{src}", str(shallow)],
+                check=True,
+                env=git_env,
+            )
+            shallow_row, _ = redteam_local._run_gitleaks(shallow, dict(os.environ))
+            self.assertFalse(shallow_row["ok"], msg=shallow_row)
+            self.assertIn("shallow", shallow_row["note"])
+            bundle = redteam_local.collect_repo_bundle(shallow, max_file_bytes=10_000, max_bundle_bytes=50_000)
+            cov = redteam_local.format_coverage_record(
+                shallow,
+                bundle,
+                "full",
+                "none (--scanners-only)",
+                scanner_result={"scanners": [shallow_row], "findings": []},
+            )
+            self.assertIn("PARTIAL COVERAGE", cov)
+            self.assertIn("shallow", cov)
 
 
 class OllamaRequestHardeningTests(unittest.TestCase):

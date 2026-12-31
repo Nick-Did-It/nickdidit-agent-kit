@@ -234,6 +234,19 @@ def _tool_version(binary: str, flag: str, env: dict[str, str]) -> str:
     return match.group(0) if match else ""
 
 
+def _is_shallow_git_repo(repo_dir: Path) -> bool:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "rev-parse", "--is-shallow-repository"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and proc.stdout.strip().lower() == "true"
+
+
 def _run_gitleaks(repo_dir: Path, env: dict[str, str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     row: dict[str, Any] = {"name": "gitleaks", "ok": False, "version": "", "count": 0, "note": ""}
     if not shutil.which("gitleaks"):
@@ -241,8 +254,10 @@ def _run_gitleaks(repo_dir: Path, env: dict[str, str]) -> tuple[dict[str, Any], 
         return row, []
 
     row["version"] = _tool_version("gitleaks", "version", env)
+    has_git = (repo_dir / ".git").exists()
+    is_shallow = _is_shallow_git_repo(repo_dir) if has_git else False
     modes = [("dir", ["gitleaks", "dir", "--redact", "--no-banner", "-f", "json"])]
-    if (repo_dir / ".git").exists():
+    if has_git:
         modes.append(("git", ["gitleaks", "git", "--redact", "--no-banner", "-f", "json"]))
 
     seen: set[tuple[str, int, str, str]] = set()
@@ -289,9 +304,13 @@ def _run_gitleaks(repo_dir: Path, env: dict[str, str]) -> tuple[dict[str, Any], 
                     }
                 )
 
-    row["ok"] = True
     row["count"] = len(findings)
-    row["note"] = "working tree + git history" if len(modes) == 2 else "working tree only (no .git)"
+    if is_shallow:
+        row["ok"] = False
+        row["note"] = "shallow git clone (history incomplete; run `git fetch --unshallow` for full history)"
+    else:
+        row["ok"] = True
+        row["note"] = "working tree + git history" if has_git else "working tree only (no .git)"
     return row, findings
 
 

@@ -1,6 +1,6 @@
 # Sample report
 
-This is real output from the kit, run on the small demo app in [`examples/demo-app/`](demo-app/). The app is made up, and its mistakes were put there on purpose. No client or real user is involved.
+This is real output from the kit, run on the small demo app in [`examples/demo-app/`](demo-app/). The app is made up, and it has mistakes on purpose. No client or real user is involved.
 
 Command 1 (code scanners + local model):
 ```bash
@@ -9,12 +9,14 @@ python3 tools/red-team-local/redteam_local.py --repo tools/red-team-local/exampl
 
 Command 2 (loopback two-account check while `examples/demo-app/app.py --port 8787` is running):
 ```bash
-USER_A_COOKIE="Cookie: session=..." USER_B_COOKIE="Cookie: session=..." \
+read -rs USER_A_COOKIE; export USER_A_COOKIE
+read -rs USER_B_COOKIE; export USER_B_COOKIE
 python3 tools/red-team-local/two_account_check.py \
   --base-url http://127.0.0.1:8787 \
   --paths /api/health /api/me /api/invoices/101 /api/admin/export /api/logout \
   --user-a-header-env USER_A_COOKIE \
   --user-b-header-env USER_B_COOKIE
+unset USER_A_COOKIE USER_B_COOKIE
 ```
 
 Kit version: v0.3.0. Date: 2026-12-31. Scanners found: gitleaks 8.30.1, osv-scanner 2.8.0 (with `--osv-online` for the public demo `requirements.txt`), semgrep 1.190.0. Model: `qwen3.5:9b`.
@@ -114,22 +116,29 @@ Kit version: v0.3.0. Date: 2026-12-31. Scanners found: gitleaks 8.30.1, osv-scan
 
 Equal answers can be fine for public pages (such as health checks or public catalogs). Treat every flagged row as a lead and confirm in code whether the route holds private customer data.
 
-| Severity | Verdict | Path | Account A | Account B | Signed out | Note |
+| Next step | Verdict | Path | Account A | Account B | Signed out | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| High | OPEN-WITHOUT-AUTH | `/api/admin/export` | 200 | 200 | 200 | Signed-out GET returned HTTP 200 with matching data (overlap 1.0); confirm whether this route is intentionally public. Account B returned HTTP 200 with the same data as Account A (overlap 1.0); verify owner check if this is private. |
-| High | OPEN-WITHOUT-AUTH | `/api/health` | 200 | 200 | 200 | Signed-out GET returned HTTP 200 with matching data (overlap 1.0); confirm whether this route is intentionally public. Account B returned HTTP 200 with the same data as Account A (overlap 1.0); verify owner check if this is private. |
-| High | POSSIBLE-IDOR | `/api/invoices/101` | 200 | 200 | 401 | Account B returned HTTP 200 with the same data as Account A (overlap 1.0); verify owner check if this is private. |
-| Info | SKIPPED | `/api/logout` | - | - | - | Skipped logout/delete-like GET path for session safety. |
-| Info | CHECK-SCOPE | `/api/me` | 200 | 200 | 401 | Account B returned HTTP 200 with different data (overlap 0.0); typical for own-profile routes, confirm owner scoping. |
+| Check | OPEN-WITHOUT-AUTH | `/api/admin/export` | 200 | 200 | 200 | Signed-out GET returned HTTP 200 with matching data (overlap 1.0); confirm whether this route is intentionally public. Account B returned HTTP 200 with the same data as Account A (overlap 1.0); verify owner check if this is private. |
+| Check | OPEN-WITHOUT-AUTH | `/api/health` | 200 | 200 | 200 | Signed-out GET returned HTTP 200 with matching data (overlap 1.0); confirm whether this route is intentionally public. Account B returned HTTP 200 with the same data as Account A (overlap 1.0); verify owner check if this is private. |
+| Check | POSSIBLE-IDOR | `/api/invoices/101` | 200 | 200 | 401 | Account B returned HTTP 200 with the same data as Account A (overlap 1.0); verify owner check if this is private. |
+| Verify | CHECK-SCOPE | `/api/me` | 200 | 200 | 401 | Account B returned HTTP 200 with different data (overlap 0.0); typical for own-profile routes, confirm owner scoping. |
+| Skipped | SKIPPED | `/api/logout` | - | - | - | Skipped logout/delete-like GET path for session safety. |
 
 ---
 
 ## What it missed
 
-The demo app has 6 planted mistakes. Together, the scanners, local model, and two-account check found 5 of them:
-- Scanners + `qwen3.5:9b` found the hardcoded signing secret fallback (`app.py:24`), SQL interpolation (`app.py:120`), and outdated `urllib3==1.26.4` (`requirements.txt:1`).
-- `qwen3.5:9b` alone missed both access-control bugs; `two_account_check.py` caught both on the live loopback server (`POSSIBLE-IDOR` on `/api/invoices/101` and `OPEN-WITHOUT-AUTH` on `/api/admin/export`, while `/api/health` is an intentionally public route and `/api/me` returned each user's own record).
+The demo app has 6 planted mistakes. Together, the kit found 5 and missed 1. It also flagged `/api/health`, which is public on purpose.
 
-It missed:
-- No rate limiting or brute-force throttle on `POST /api/login` (`app.py:132`). Neither the static scanners nor the 9B model flagged it, and `two_account_check.py` is GET-only by design; the manual launch checklist in `skills/red-team-local/SKILL.md` is where rate limits get checked.
-- Model accuracy note: `qwen3.5:9b` described the `urllib3` findings as "buffer overflows" and "remote code execution" and suggested `>=1.26.15`, which overstates the actual advisories and stops short of newer patched releases. Always check the advisory IDs from `osv-scanner` directly instead of trusting a small model's summary.
+| Planted mistake | File and line | Found by |
+| --- | --- | --- |
+| Hardcoded session signing secret fallback | `app.py:24` | `semgrep`, `qwen3.5:9b` |
+| SQL string interpolation in `/api/search` | `app.py:120` | `semgrep`, `qwen3.5:9b` |
+| Outdated dependency (`urllib3==1.26.4`) | `requirements.txt:1` | `osv-scanner`, `qwen3.5:9b` |
+| Missing owner check (IDOR) on `/api/invoices/<id>` | `app.py:107` | `two_account_check.py` (missed by `qwen3.5:9b`) |
+| Missing auth and role check on `/api/admin/export` | `app.py:126` | `two_account_check.py` (missed by `qwen3.5:9b`) |
+| No rate limiting on `POST /api/login` | `app.py:132` | Missed (checked manually with the launch checklist in `SKILL.md`) |
+
+Notes on limits:
+- `DEMO_USERS` in `app.py:26` is an in-memory test login fixture with plain-text passwords for Alice and Bob (not a real user database). In a real app, store salted password hashes (`argon2` or `scrypt`), which neither the scanners nor the 9B model flagged here.
+- `qwen3.5:9b` described the `urllib3` findings as "buffer overflows" and "remote code execution" and suggested `>=1.26.15`, which overstates the actual advisories and stops short of newer patched releases. Always check the advisory IDs from `osv-scanner` directly instead of trusting a small model's summary.

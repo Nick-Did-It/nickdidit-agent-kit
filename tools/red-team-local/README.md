@@ -4,7 +4,7 @@ A security checkup you run on your own app, on your own computer, before you lau
 
 I made it for people shipping AI-built apps with Cursor, Lovable, Claude Code or something similar. Your code stays on your machine. The scanners are free, and the review step uses a local model through [Ollama](https://ollama.com/download).
 
-### What it checks
+## What it checks
 
 | Check | Question it answers | Runs with |
 | --- | --- | --- |
@@ -14,24 +14,24 @@ I made it for people shipping AI-built apps with Cursor, Lovable, Claude Code or
 | Two accounts | Can customer B open customer A's records by changing a number in the address? | `two_account_check.py` |
 | Review | Which of those results matter in this app? | a local model |
 
-A missing scanner is skipped, and the report says so. No scanner is installed for you.
+The kit skips a missing scanner, and the report says so. It does not install scanners for you.
 
-### What it does not do
+## What it does not do
 
 - It does not prove an app is safe. It finds problems in what it covers, and the report lists what it did not cover.
 - It does not touch a live site. The two-account check only talks to `127.0.0.1`, `localhost` and `::1`, and refuses anything else.
 - It does not attack anything. It reads code and compares answers from your own local server.
 - The model can be wrong in both directions. Check a finding in the code before you change anything.
 
-### Before you start
+## Before you start
 
 Use it only on code you own or have written permission to test. Use test accounts and made-up data.
 
-### Reading the report
+## Reading the report
 
 Every finding gives the file, the line, why it matters and the smallest fix. Start at the top, fix one, then run it again.
 
-`PARTIAL COVERAGE` means some files were skipped, or a scanner was missing or failed. The list under it says which ones. An empty report with partial coverage is not a clean result.
+`PARTIAL COVERAGE` means the kit skipped some files, or a scanner was missing or failed. The list under it says which ones. An empty report with partial coverage is not a clean result.
 
 See [a sample report](examples/sample-report.md), made by running the kit on the small demo app in this folder.
 
@@ -78,17 +78,18 @@ Run the free scanners and pass their leads to local Ollama (unloads the model au
 python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage full --scanners --model qwen3.5:9b --out report.md
 ```
 
-Run the loopback two-account check against your own local dev server (GET only; pass test cookies or tokens through environment variables so they stay out of shell history):
+Run the loopback two-account check against your own local dev server (GET only; read the test headers with `read -rs` so they stay out of shell history, then unset them afterward):
 
 ```bash
-USER_A_COOKIE="Cookie: session=..." \
-USER_B_COOKIE="Cookie: session=..." \
+read -rs USER_A_COOKIE; export USER_A_COOKIE
+read -rs USER_B_COOKIE; export USER_B_COOKIE
 python3 tools/red-team-local/two_account_check.py \
   --base-url http://127.0.0.1:8787 \
   --paths /api/health /api/me /api/invoices/101 /api/admin/export \
   --user-a-header-env USER_A_COOKIE \
   --user-b-header-env USER_B_COOKIE \
   --out two-account-report.md
+unset USER_A_COOKIE USER_B_COOKIE
 ```
 
 Try the kit on the included local demo fixture (broken on purpose, binds to `127.0.0.1` only):

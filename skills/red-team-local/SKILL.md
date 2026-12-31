@@ -63,14 +63,16 @@ Use the zero-dependency runners in [tools/red-team-local/](../../tools/red-team-
    python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage full --scanners --model qwen3.5:9b --out redteam-report.md
    ```
    Check the `Coverage Record` at the top of the report. `PARTIAL COVERAGE` means files were skipped or a scanner was missing or failed; treat that as unreviewed scope, not a clean bill of health. Pass `--osv-online` only if you want `osv-scanner` to query `osv.dev` with package names and versions (never source code).
-3. On a local dev server (`127.0.0.1` / `localhost` / `::1`) with two test accounts, run the loopback GET-only access check to see whether Account B or a signed-out visitor can read Account A's records:
+3. On a local dev server (`127.0.0.1` / `localhost` / `::1`) with two test accounts, run the loopback GET-only access check to see whether Account B or a signed-out visitor can read Account A's records (read the test headers with `read -rs` so they stay out of shell history, then unset them):
    ```bash
-   USER_A_COOKIE="Cookie: session=..." USER_B_COOKIE="Cookie: session=..." \
+   read -rs USER_A_COOKIE; export USER_A_COOKIE
+   read -rs USER_B_COOKIE; export USER_B_COOKIE
    python3 tools/red-team-local/two_account_check.py \
      --base-url http://127.0.0.1:8787 \
      --paths /api/health /api/me /api/invoices/101 /api/admin/export \
      --user-a-header-env USER_A_COOKIE \
      --user-b-header-env USER_B_COOKIE
+   unset USER_A_COOKIE USER_B_COOKIE
    ```
 
 Done when every reported finding cites a verified relative file path, line number, why it matters, and the smallest code fix, ending with a ranked top-3 fix order and a complete Coverage Record.
@@ -110,7 +112,7 @@ Go through this with the owner before launch. Mark each line yes, no or not chec
 - [ ] Admin pages and admin actions both check the role on the server.
 - [ ] Database access rules are switched on for every table that holds customer data.
 
-**Doors to the outside**
+**Outside access**
 - [ ] Sign-in, sign-up, password reset, email sending and AI calls have rate limits.
 - [ ] CORS lists your own sites. It does not allow every site together with credentials.
 - [ ] Payment and other webhooks check the sender's signature before doing anything.
@@ -123,7 +125,7 @@ Go through this with the owner before launch. Mark each line yes, no or not chec
 - [ ] A backup exists, and someone has restored it once.
 
 **If something goes wrong**
-1. Stop the leak first: replace the key, or switch off the feature.
+1. Stop the damage first. Replace the key, or switch off the feature.
 2. Go back to the last good version if a release caused it.
 3. Keep the logs. Do not wipe the server before you know what happened.
 4. Write down the time, what you saw and what you changed.
@@ -131,7 +133,7 @@ Go through this with the owner before launch. Mark each line yes, no or not chec
 
 Fill in before launch: who can replace each key, who can roll back, and how to reach them.
 
-Done when every line has an answer, and every "no" has an owner and a date.
+You are done when every line has an answer, and every "no" has an owner and a date.
 
 ## Strict scope and safety rules
 

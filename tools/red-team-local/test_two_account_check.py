@@ -195,10 +195,17 @@ class TwoAccountCheckTests(unittest.TestCase):
                 by_path = {r["path"]: r for r in data["results"]}
 
                 self.assertEqual(by_path["/api/invoices/101"]["verdict"], "POSSIBLE-IDOR")
+                self.assertEqual(by_path["/api/invoices/101"]["next_step"], "Check")
                 self.assertEqual(by_path["/api/admin/export"]["verdict"], "OPEN-WITHOUT-AUTH")
+                self.assertEqual(by_path["/api/admin/export"]["next_step"], "Check")
                 self.assertEqual(by_path["/api/health"]["verdict"], "OPEN-WITHOUT-AUTH")
+                self.assertEqual(by_path["/api/health"]["next_step"], "Check")
                 self.assertEqual(by_path["/api/me"]["verdict"], "CHECK-SCOPE")
+                self.assertEqual(by_path["/api/me"]["next_step"], "Verify")
                 self.assertEqual(by_path["/api/logout"]["verdict"], "SKIPPED")
+                self.assertEqual(by_path["/api/logout"]["next_step"], "Skipped")
+                self.assertIn("| Next step | Verdict |", md)
+                self.assertNotIn("| High |", md)
                 self.assertIn("Equal answers can be fine for public pages", md)
 
                 # Never write cookies or private response bodies to reports.

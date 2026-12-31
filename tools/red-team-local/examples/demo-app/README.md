@@ -2,7 +2,7 @@
 
 Small local Python server used as a training and test fixture for `red-team-local` and `two_account_check.py`.
 
-It binds strictly to `127.0.0.1`, stores made-up records in memory, and uses two fictional test accounts (`alice@example.com` and `bob@example.com`). Several common pre-launch mistakes are built in on purpose so you can see how the scanners, local model, and two-account check behave on real code.
+It binds strictly to `127.0.0.1`, stores made-up records in memory, and uses two fictional test login fixtures (`alice@example.com` and `bob@example.com`, held in memory for local testing only). Several common pre-launch mistakes are built in on purpose so you can see how the scanners, local model, and two-account check behave on real code.
 
 ## Run locally
 
