@@ -41,7 +41,7 @@ report_matches "private-workspace-path" '(~/\.t3/|~/\.local/share/|/\.git/worktr
 report_matches "email-address" '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' '[A-Za-z0-9._%+-]+@(users\.noreply\.github\.com|example\.(com|org))'
 report_matches "secret-token" '(sk-[A-Za-z0-9_-]{20,}|[rs]k_(live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)'
 
-bad_ids="$(git log --all --format='%ae%n%ce' | sort -u | grep -v -E '@users\.noreply\.github\.com$' || true)"
+bad_ids="$(git log --all --format='%ae%n%ce' | sort -u | grep -v -E '(^noreply@github\.com|@users\.noreply\.github\.com)$' || true)"
 if [[ -n "$bad_ids" ]]; then
   printf 'FAIL [commit-identity]: %s commit email(s) are not a GitHub noreply address. See: git log --all --format="%%ae %%ce"\n' "$(printf '%s\n' "$bad_ids" | wc -l | tr -d ' ')" >&2
   FAIL=1

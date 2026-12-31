@@ -1,0 +1,170 @@
+# Public defensive Semgrep rules for AI-built web apps (OWASP / CWE baseline).
+# Runs strictly offline with `semgrep scan --metrics=off --disable-version-check`.
+# Every rule below has paired bad + good test cases in rules/fixtures/.
+rules:
+  - id: cwe-089-sql-interpolation-py
+    languages: [python]
+    severity: ERROR
+    message: SQL query built with string interpolation or concatenation (CWE-89). Use parameterized queries.
+    metadata:
+      cwe: "CWE-89"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $CUR.$METHOD(f"...{$X}...", ...)
+          - pattern: $CUR.$METHOD("..." % $X, ...)
+          - pattern: $CUR.$METHOD("..." + $X, ...)
+          - pattern: $CUR.$METHOD("...".format(...), ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: "^(execute|executemany|raw)$"
+
+  - id: cwe-089-sql-interpolation-js
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: SQL query built by interpolating values into a string (CWE-89). Pass bound parameters instead.
+    metadata:
+      cwe: "CWE-89"
+      category: security
+    pattern-either:
+      - pattern-regex: '(?i)\.(?:query|execute|raw)\s*\(\s*`[^`]*\b(?:select|insert|update|delete)\b[^`]*\$\{[^`]*`'
+      - pattern-regex: '(?i)\.(?:query|execute|raw)\s*\(\s*["'']\s*(?:select|insert|update|delete)\b[^"''\n]*["'']\s*\+'
+
+  - id: cwe-079-raw-html-js
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Unescaped value written into raw HTML sink (CWE-79). Escape or sanitize untrusted content.
+    metadata:
+      cwe: "CWE-79"
+      category: security
+    pattern-either:
+      - pattern: $EL.innerHTML = $VAL
+      - pattern: $EL.outerHTML = $VAL
+      - pattern: document.write($VAL)
+      - pattern: <$TAG dangerouslySetInnerHTML={...} />
+
+  - id: cwe-079-unsafe-template-py
+    languages: [python]
+    severity: WARNING
+    message: Dynamic string rendered as raw HTML or server template (CWE-79 / CWE-1336). Escape input or use a file template.
+    metadata:
+      cwe: "CWE-79"
+      category: security
+    pattern-either:
+      - patterns:
+          - pattern: render_template_string($TPL, ...)
+          - pattern-not: render_template_string("...", ...)
+      - patterns:
+          - pattern: Markup($VAL)
+          - pattern-not: Markup("...")
+
+  - id: cwe-078-shell-exec-py
+    languages: [python]
+    severity: ERROR
+    message: Command executed through a shell (CWE-78). Pass an argument list with shell=False.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+    pattern-either:
+      - pattern: os.system($CMD)
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+
+  - id: cwe-078-shell-exec-js
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dynamic shell execution or code evaluation (CWE-78 / CWE-95). Use execFile with a fixed binary and argument array.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+    pattern-either:
+      - patterns:
+          - pattern: exec($CMD, ...)
+          - pattern-not: exec("...", ...)
+      - patterns:
+          - pattern: execSync($CMD, ...)
+          - pattern-not: execSync("...", ...)
+      - patterns:
+          - pattern: eval($CODE)
+          - pattern-not: eval("...")
+      - patterns:
+          - pattern: new Function(...)
+          - pattern-not: new Function("...")
+
+  - id: cwe-347-jwt-unverified
+    languages: [javascript, typescript, python]
+    severity: ERROR
+    message: JWT decoded without signature verification (CWE-347). Verify signature, issuer, and expiry before trusting claims.
+    metadata:
+      cwe: "CWE-347"
+      category: security
+    pattern-either:
+      - pattern-regex: '\bjwt\.decode\s*\([^)]*verify_signature["'']?\s*:\s*False'
+      - pattern-regex: '\bjwt\.decode\s*\([^)]*verify\s*=\s*False'
+      - pattern-regex: '\bjsonwebtoken\.decode\s*\('
+      - pattern-regex: '(?m)(?:const|let|var)\s+\w+\s*=\s*jwt\.decode\s*\('
+
+  - id: cwe-295-tls-disabled
+    languages: [javascript, typescript, python]
+    severity: ERROR
+    message: TLS certificate validation is disabled (CWE-295). Keep certificate checks enabled outside throwaway local scripts.
+    metadata:
+      cwe: "CWE-295"
+      category: security
+    pattern-either:
+      - pattern-regex: 'rejectUnauthorized\s*:\s*false'
+      - pattern-regex: 'NODE_TLS_REJECT_UNAUTHORIZED["'']?\s*[:=]\s*["'']0["'']'
+      - pattern-regex: '\b(?:requests|httpx)\.\w+\([^)]*verify\s*=\s*False'
+
+  - id: cwe-942-cors-wildcard-credentials
+    languages: [javascript, typescript, python]
+    severity: ERROR
+    message: CORS allows any origin alongside credentials (CWE-942). Replace wildcard origins with an explicit allowlist.
+    metadata:
+      cwe: "CWE-942"
+      category: security
+    pattern-either:
+      - pattern-regex: 'cors\s*\(\s*\{[^}]*(?:origin\s*:\s*(?:["'']\*["'']|true)[^}]*credentials\s*:\s*true|credentials\s*:\s*true[^}]*origin\s*:\s*(?:["'']\*["'']|true))'
+      - pattern-regex: 'CORSMiddleware[^)\n]*(?:allow_origins\s*=\s*\[\s*["'']\*["'']\s*\][^)\n]*allow_credentials\s*=\s*True|allow_credentials\s*=\s*True[^)\n]*allow_origins\s*=\s*\[\s*["'']\*["'']\s*\])'
+
+  - id: cwe-798-hardcoded-secret-fallback
+    languages: [javascript, typescript, python]
+    severity: ERROR
+    message: Secret uses a hardcoded fallback or a public browser environment prefix (CWE-798). Fail closed when required secrets are missing.
+    metadata:
+      cwe: "CWE-798"
+      category: security
+    pattern-either:
+      - pattern-regex: '(?i)os\.environ\.get\(\s*["''][A-Z0-9_]*(?:SECRET|PASSWORD|API_KEY|TOKEN|SIGNING_KEY)[A-Z0-9_]*["'']\s*,\s*["''][^"''\s]{8,}["'']'
+      - pattern-regex: '(?i)process\.env\.[A-Z0-9_]*(?:SECRET|PASSWORD|API_KEY|TOKEN|SIGNING_KEY)[A-Z0-9_]*\s*(?:\|\||\?\?)\s*["''`][^"''`\s]{8,}["''`]'
+      - pattern-regex: '\b(?:NEXT_PUBLIC|VITE|REACT_APP|PUBLIC)_[A-Z0-9_]*(?:SECRET|PRIVATE_KEY|SERVICE_ROLE|API_SECRET|SIGNING_KEY|PASSWORD)\b'
+
+  - id: cwe-502-unsafe-yaml-py
+    languages: [python]
+    severity: ERROR
+    message: yaml.load called without SafeLoader (CWE-502). Use yaml.safe_load or Loader=yaml.SafeLoader.
+    metadata:
+      cwe: "CWE-502"
+      category: security
+    patterns:
+      - pattern: yaml.load($DATA, ...)
+      - pattern-not: yaml.load($DATA, Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load($DATA, Loader=yaml.CSafeLoader, ...)
+      - pattern-not: yaml.load($DATA, Loader=SafeLoader, ...)
+      - pattern-not: yaml.load($DATA, Loader=CSafeLoader, ...)
+
+  - id: cwe-284-permissive-rls-sql
+    languages: [generic]
+    paths:
+      include:
+        - "*.sql"
+    severity: WARNING
+    message: Row-level security is disabled or allows every row unconditionally (CWE-284). Restrict policies to the owning user or role.
+    metadata:
+      cwe: "CWE-284"
+      category: security
+    pattern-either:
+      - pattern-regex: '(?i)\bDISABLE\s+ROW\s+LEVEL\s+SECURITY\b'
+      - pattern-regex: '(?i)\b(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)'
