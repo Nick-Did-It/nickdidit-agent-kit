@@ -22,7 +22,7 @@ Keep skill folders flat under `~/.claude/skills/` (Claude Code) or `~/.agents/sk
 
 | Skill | Use it to |
 | --- | --- |
-| [red-team-local](skills/red-team-local/SKILL.md) | Run offline defensive security, cost-DoS, and public-release leak audits on your own repos using official local Ollama installs (Qwen 3.5 or Gemma 4) and static checks. |
+| [red-team-local](skills/red-team-local/SKILL.md) | Check your own AI-built app before launch: leaked keys, outdated packages, risky code, and whether one customer can open another's records. Runs on your machine. |
 
 ### Thinking and reframing
 
@@ -42,7 +42,7 @@ Zero third-party dependencies (Python 3.9+ stdlib or vanilla JS).
 | [loose-ends](tools/loose-ends/README.md) | Read-only Markdown and skill hygiene scanner: finds orphan notes, open checklists/TODOs, superseded `vN/` folders, unmentioned skill reference files, and broken relative links. |
 | [skill-lint](tools/skill-lint/README.md) | Validates `SKILL.md` YAML frontmatter, enforces a combined description byte budget so harnesses do not silently evict skills, and runs optional offline routing benchmarks. |
 | [render-queue](tools/render-queue/README.md) | Standalone macOS `SIGSTOP`/`SIGCONT` queue that runs one heavy local render (`blender -b`, `ffmpeg`, `demucs`, browser/script renders) at a time while joining piped stages with `lsof`. |
-| [red-team-local](tools/red-team-local/README.md) | Offline local Ollama code-audit runner (`redteam_local.py`) with symlink/secret filtering, `--dry-run` preview, and loopback-only host enforcement. |
+| [red-team-local](tools/red-team-local/README.md) | Runs free scanners first, then a local Ollama model reviews what they found. Includes a two-account check for your local dev server, and a report that says what was not covered. |
 
 ## Guides
 

@@ -1,6 +1,6 @@
 ---
 name: red-team-local
-description: Run offline defensive security, cost-DoS, and pre-release leak audits on your own games, web apps, serverless workers, APIs, and public repos using official local Ollama models (Qwen 3.5 or Gemma 4) and static checks.
+description: Run offline defensive security checkups on your own AI-built apps, games, APIs, and public repos using free local scanners (gitleaks, osv-scanner, semgrep), a loopback two-account check, and local Ollama models (Qwen 3.5 or Gemma 4).
 metadata:
   author: Nick
 ---
@@ -9,19 +9,20 @@ metadata:
 
 By Nick (nickdidit).
 
-Defensive self-audit workflow for indie builders checking their own games, web apps, APIs, and public repositories before release, using local open-weight models and zero paid security APIs.
+Defensive self-audit workflow for builders checking their own AI-built web apps, games, APIs, and public repositories before launch, using free local scanners, a loopback two-account check, and local open-weight models.
 
 ## Official installs (verified sources only)
 
-Install Ollama and open-weight models only from their official sites, package formulas, or official Ollama Library tags. Never clone unofficial wrapper repos or download unsigned binaries from third-party mirrors.
+Install Ollama, open-weight models, and free scanners only from their official sites, package formulas, or official Ollama Library tags. Never clone unofficial wrapper repos or download unsigned binaries from third-party mirrors.
 
-### 1. Install Ollama
+### 1. Install Ollama and optional free scanners
 
 - **macOS or Windows graphical installer (recommended):** download directly from [ollama.com/download](https://ollama.com/download). Official signed release builds and checksums are published at [github.com/ollama/ollama/releases](https://github.com/ollama/ollama/releases).
 - **macOS via Homebrew** (official formula: [formulae.brew.sh/formula/ollama](https://formulae.brew.sh/formula/ollama)):
   ```bash
   brew install ollama
   brew services start ollama
+  brew install gitleaks osv-scanner semgrep
   ```
 - **Linux official install script** (inspect the script at `https://ollama.com/install.sh` before running):
   ```bash
@@ -45,28 +46,34 @@ Pull models directly through Ollama's official library so manifests and SHA-256 
   - 16 GB RAM laptops: `ollama pull gemma4:12b`
   - 32 GB+ RAM workstations: `ollama pull gemma4:26b` or `ollama pull gemma4:31b`
 
-Check each model's upstream licence before redistributing weights or commercial outputs. After finishing an audit, unload the model to free RAM (`ollama stop qwen3.5:9b`).
+Check each model's upstream licence before redistributing weights or commercial outputs. `redteam_local.py` defaults to `--keep-alive 0` so the model unloads after the call (or run `ollama stop qwen3.5:9b`).
 
 ## Choose the audit lane
 
-### Lane 1: local open-weight code and game/app triage
+### Lane 1: local scanners, two-account check, and open-weight code review
 
-Use the zero-dependency local runner [tools/red-team-local/redteam_local.py](../../tools/red-team-local/README.md) on your own repository. It excludes `.git`, `node_modules`, build directories, symlinks, binaries, `.env` and key/database filenames, and any file matching common secret prefixes before sending code to loopback Ollama (`http://127.0.0.1:11434`).
+Use the zero-dependency runners in [tools/red-team-local/](../../tools/red-team-local/README.md) on your own repository and local dev server.
 
 1. Preview the sanitized bundle first so you verify every included and skipped file before running inference:
    ```bash
-   python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage triage --dry-run
+   python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage full --dry-run
    ```
-2. Run a local `triage` pass for client and gameplay integrity (save-file, `localStorage`, and `IndexedDB` tampering, client-side authority bugs, RNG/clock trust, state-machine races, negative/overflow inputs, and leftover debug bypasses):
+2. Run the three free local scanners (`gitleaks`, offline `osv-scanner`, and offline `semgrep` with the bundled OWASP/CWE rules) and feed their leads into local Ollama:
    ```bash
-   python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage triage --model qwen3.5:9b
+   python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage full --scanners --model qwen3.5:9b --out redteam-report.md
    ```
-3. Before a public demo, network feature, or release, run `--stage deep` or `--stage full` (adding injection flaws, auth/session/WebSocket flaws, path traversal, upload abuse, and permissive CORS/CSP):
+   Check the `Coverage Record` at the top of the report. `PARTIAL COVERAGE` means files were skipped or a scanner was missing or failed; treat that as unreviewed scope, not a clean bill of health. Pass `--osv-online` only if you want `osv-scanner` to query `osv.dev` with package names and versions (never source code).
+3. On a local dev server (`127.0.0.1` / `localhost` / `::1`) with two test accounts, run the loopback GET-only access check to see whether Account B or a signed-out visitor can read Account A's records:
    ```bash
-   python3 tools/red-team-local/redteam_local.py --repo /path/to/your-repo --stage full --model gemma4:12b --out redteam-report.md
+   USER_A_COOKIE="Cookie: session=..." USER_B_COOKIE="Cookie: session=..." \
+   python3 tools/red-team-local/two_account_check.py \
+     --base-url http://127.0.0.1:8787 \
+     --paths /api/health /api/me /api/invoices/101 /api/admin/export \
+     --user-a-header-env USER_A_COOKIE \
+     --user-b-header-env USER_B_COOKIE
    ```
 
-Done when every reported finding cites a verified relative file path, line number, concrete local reproduction steps, and the smallest code fix, ending with a ranked top-3 fix order.
+Done when every reported finding cites a verified relative file path, line number, why it matters, and the smallest code fix, ending with a ranked top-3 fix order and a complete Coverage Record.
 
 ### Lane 2: web, serverless worker, and API cost-DoS audit
 
@@ -88,8 +95,46 @@ Run before pushing to a public repository or connecting an agent to untrusted we
 
 Done when history scans return zero leaks, remote visibility matches intent, and every untrusted-input boundary holds.
 
+## Launch checklist for AI-built apps
+
+Go through this with the owner before launch. Mark each line yes, no or not checked. "Not checked" is an honest answer; leave it in the report.
+
+**Keys and settings**
+- [ ] No key sits in the browser code, the repo or its history. If one ever did, replace it. Deleting the line is not enough.
+- [ ] Live and test keys are different, and the test setup cannot reach live data.
+- [ ] Each key can do only what the app needs, and has a spending limit where the provider offers one.
+
+**Sign-in and data**
+- [ ] The server checks who is asking on every request that reads or changes data. Hiding a button is not a check.
+- [ ] Customer B gets a refusal when asking for customer A's record. Try it with two test accounts.
+- [ ] Admin pages and admin actions both check the role on the server.
+- [ ] Database access rules are switched on for every table that holds customer data.
+
+**Doors to the outside**
+- [ ] Sign-in, sign-up, password reset, email sending and AI calls have rate limits.
+- [ ] CORS lists your own sites. It does not allow every site together with credentials.
+- [ ] Payment and other webhooks check the sender's signature before doing anything.
+- [ ] Uploads have a size limit and a list of allowed types.
+- [ ] If the app fetches an address a visitor types in, it refuses private and local addresses.
+
+**Upkeep**
+- [ ] Packages have no known serious problem today, and someone looks again every month.
+- [ ] Logs hold no passwords, keys, sign-in tokens or full personal details.
+- [ ] A backup exists, and someone has restored it once.
+
+**If something goes wrong**
+1. Stop the leak first: replace the key, or switch off the feature.
+2. Go back to the last good version if a release caused it.
+3. Keep the logs. Do not wipe the server before you know what happened.
+4. Write down the time, what you saw and what you changed.
+5. Tell the people affected. If personal data may have been taken, ask a lawyer about the rules and deadlines where you and your customers are.
+
+Fill in before launch: who can replace each key, who can roll back, and how to reach them.
+
+Done when every line has an answer, and every "no" has an owner and a date.
+
 ## Strict scope and safety rules
 
 - Audit only repositories, local apps, and staging environments you own or have explicit written authorization to test. Never scan, probe, or attack third-party sites or external infrastructure.
-- Keep `redteam_local.py` pointed at loopback (`127.0.0.1` / `localhost`) so private source code never leaves your machine.
+- Keep `redteam_local.py` and `two_account_check.py` pointed at loopback (`127.0.0.1`, `localhost`, `::1`) so private source code and test requests never leave your machine.
 - Red team finds and reproduces defects; fixes go through a clean branch, automated tests, and independent review ([docs/cross-model-review.md](../../docs/cross-model-review.md)).
