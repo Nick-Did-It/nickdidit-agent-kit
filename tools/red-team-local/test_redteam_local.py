@@ -304,6 +304,101 @@ class RedTeamLocalTests(unittest.TestCase):
             self.assertIn("PARTIAL COVERAGE", cov)
             self.assertIn("shallow", cov)
 
+    def test_gitleaks_nonzero_exit_or_missing_report_is_not_covered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            (root / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+            fake_fail = mock.MagicMock(returncode=1, stdout="", stderr="unknown command")
+            with mock.patch("shutil.which", return_value="/usr/bin/gitleaks"), \
+                 mock.patch.object(redteam_local, "_tool_version", return_value="8.0.0"), \
+                 mock.patch("subprocess.run", return_value=fake_fail):
+                row, hits = redteam_local._run_gitleaks(root, {})
+            self.assertFalse(row["ok"])
+            self.assertEqual(hits, [])
+
+            fake_no_file = mock.MagicMock(returncode=0, stdout="", stderr="")
+            with mock.patch("shutil.which", return_value="/usr/bin/gitleaks"), \
+                 mock.patch.object(redteam_local, "_tool_version", return_value="8.0.0"), \
+                 mock.patch("subprocess.run", return_value=fake_no_file):
+                row2, _ = redteam_local._run_gitleaks(root, {})
+            self.assertFalse(row2["ok"])
+            self.assertIn("no report file", row2["note"])
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "gitleaks not installed")
+    def test_gitleaks_reports_token_in_dist_build_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "webapp"
+            dist = root / "dist"
+            dist.mkdir(parents=True)
+            fake_tok = "".join(["gh", "p_", "mN1oP2qR3sT4", "uV5wX6yZ7aB8", "cD9eF0gH1iJ2"])
+            (dist / "bundle.js").write_text(f'const t = "{fake_tok}";\n', encoding="utf-8")
+            row, hits = redteam_local._run_gitleaks(root, dict(os.environ))
+            self.assertTrue(row["ok"], msg=row)
+            self.assertTrue(any(h["file"] == "dist/bundle.js" for h in hits), msg=hits)
+            self.assertNotIn(fake_tok, json.dumps(hits))
+
+    def test_semgrep_warn_partial_parsing_marks_not_covered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            (root / "broken.py").write_text("def oops(:\n", encoding="utf-8")
+            rules = Path(redteam_local.__file__).resolve().parent / "rules" / "offline-rules.yaml"
+            payload = {
+                "results": [],
+                "errors": [{"level": "warn", "type": "PartialParsing", "path": "broken.py"}],
+            }
+            fake_proc = mock.MagicMock(returncode=0, stdout=json.dumps(payload), stderr="")
+            with mock.patch("shutil.which", return_value="/usr/bin/semgrep"), \
+                 mock.patch.object(redteam_local, "_tool_version", return_value="1.190.0"), \
+                 mock.patch("subprocess.run", return_value=fake_proc):
+                row, _ = redteam_local._run_semgrep(root, rules, {})
+            self.assertFalse(row["ok"])
+            self.assertIn("parse", row["note"])
+
+    def test_blocked_code_files_and_context_overflow_trigger_partial_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "app"
+            root.mkdir()
+            (root / "App.vue").write_text("<template><p>hi</p></template>\n", encoding="utf-8")
+            (root / "Page.svelte").write_text("<script>let x = 1;</script>\n", encoding="utf-8")
+            (root / "index.php").write_text("<?php echo 'ok'; ?>\n", encoding="utf-8")
+            (root / "token.py").write_text("def verify(t): return bool(t)\n", encoding="utf-8")
+            (root / ".env").write_text("PORT=3000\n", encoding="utf-8")
+
+            bundle = redteam_local.collect_repo_bundle(root, max_file_bytes=10_000, max_bundle_bytes=50_000)
+            included = {item["path"] for item in bundle["included"]}
+            self.assertEqual(included, {"App.vue", "Page.svelte", "index.php"})
+
+            cov = redteam_local.format_coverage_record(root, bundle, "full", "qwen3.5:9b", num_ctx=32768)
+            self.assertIn("PARTIAL COVERAGE", cov)
+            self.assertIn("token.py", cov)
+
+            # Context overflow check when bundle est_tokens exceeds safe num_ctx budget.
+            clean_root = Path(tmp) / "clean"
+            clean_root.mkdir()
+            (clean_root / "main.py").write_text("x = 1\n" * 1000, encoding="utf-8")
+            big_bundle = redteam_local.collect_repo_bundle(clean_root, max_file_bytes=50_000, max_bundle_bytes=50_000)
+            cov_small_ctx = redteam_local.format_coverage_record(
+                clean_root, big_bundle, "full", "qwen3.5:9b", num_ctx=2048
+            )
+            self.assertIn("PARTIAL COVERAGE", cov_small_ctx)
+            self.assertIn("Context window", cov_small_ctx)
+
+    def test_osv_manifest_without_lockfile_marks_not_covered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "node-app"
+            root.mkdir()
+            (root / "package.json").write_text('{"name": "demo"}\n', encoding="utf-8")
+            fake_no_lock = mock.MagicMock(returncode=128, stdout="", stderr="No package sources found")
+            with mock.patch("shutil.which", return_value="/usr/bin/osv-scanner"), \
+                 mock.patch.object(redteam_local, "_tool_version", return_value="2.8.0"), \
+                 mock.patch("subprocess.run", return_value=fake_no_lock):
+                row, _ = redteam_local._run_osv(root, osv_online=False, env={})
+            self.assertFalse(row["ok"])
+            self.assertIn("manifest found without a lockfile", row["note"])
+
 
 class OllamaRequestHardeningTests(unittest.TestCase):
     CALL = dict(

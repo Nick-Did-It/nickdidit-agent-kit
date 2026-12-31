@@ -1,6 +1,6 @@
 # Public defensive Semgrep rules for AI-built web apps (OWASP / CWE baseline).
 # Runs strictly offline with `semgrep scan --metrics=off --disable-version-check`.
-# Every rule below has paired bad + good test cases in rules/tests/.
+# Every rule below has paired bad + good test cases in rules/fixtures/.
 rules:
   - id: cwe-089-sql-interpolation-py
     languages: [python]

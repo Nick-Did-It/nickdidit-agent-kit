@@ -35,6 +35,9 @@ from pathlib import Path
 from typing import Any
 
 SKIP_PATH_RE = re.compile(
+    r"(?:^|[/._-])(?:log[-_]?out|sign[-_]?out|sign[-_]?off|delete|remove|destroy|revoke|unsubscribe)(?:$|[/._?&-]|[A-Z])",
+)
+SKIP_PATH_CI_RE = re.compile(
     r"(?:^|[/._-])(?:log[-_]?out|sign[-_]?out|sign[-_]?off|delete|remove|destroy|revoke|unsubscribe)(?:$|[/._?&-])",
     re.IGNORECASE,
 )
@@ -56,6 +59,7 @@ class LoopbackTarget:
     scheme: str
     hostname: str
     resolved_ip: str
+    resolved_ips: tuple[str, ...]
     port: int
     host_header: str
     origin: str
@@ -105,7 +109,14 @@ def resolve_loopback_target(base_url: str) -> LoopbackTarget:
             "two_account_check.py only connects to 127.0.0.1, localhost, or ::1."
         )
 
-    resolved_ip = ips[0].split("%", 1)[0]
+    unique_ips: list[str] = []
+    for raw in ips:
+        clean = raw.split("%", 1)[0]
+        if clean not in unique_ips:
+            unique_ips.append(clean)
+    # Prefer IPv4 loopback first when both 127.0.0.1 and ::1 resolve (common for local dev servers).
+    unique_ips.sort(key=lambda ip: 0 if ":" not in ip else 1)
+    resolved_ip = unique_ips[0]
     default_port = 443 if parsed.scheme == "https" else 80
     bracket_host = f"[{hostname}]" if ":" in hostname else hostname
     host_header = bracket_host if port == default_port else f"{bracket_host}:{port}"
@@ -114,27 +125,34 @@ def resolve_loopback_target(base_url: str) -> LoopbackTarget:
         scheme=parsed.scheme,
         hostname=hostname,
         resolved_ip=resolved_ip,
+        resolved_ips=tuple(unique_ips),
         port=port,
         host_header=host_header,
         origin=origin,
     )
 
 
-def redirect_stays_loopback(base_origin: str, location: str) -> bool:
-    """Return True if a redirect Location stays on loopback; False if it leaves."""
-    if not location:
+def redirect_stays_loopback(base_origin: str, location: str, target_hostname: str = "") -> bool:
+    """Decide without DNS whether a redirect Location stays on loopback."""
+    loc = location.strip()
+    if not loc:
         return True
-    resolved = urllib.parse.urljoin(base_origin + "/", location.strip())
-    parsed = urllib.parse.urlsplit(resolved)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    if "\\" in loc:
         return False
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
     try:
-        infos = socket.getaddrinfo(parsed.hostname.lower(), port, type=socket.SOCK_STREAM)
-    except OSError:
+        resolved = urllib.parse.urljoin(base_origin + "/", loc)
+        parsed = urllib.parse.urlsplit(resolved)
+        _ = parsed.port
+    except ValueError:
         return False
-    ips = [str(info[4][0]) for info in infos if info and info[4]]
-    return bool(ips) and all(_is_loopback_ip(ip) for ip in ips)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or "@" in parsed.netloc:
+        return False
+    host = parsed.hostname.lower()
+    if _is_loopback_ip(host) or host == "localhost":
+        return True
+    if target_hostname and host == target_hostname.lower():
+        return True
+    return False
 
 
 def send_loopback_get(
@@ -154,32 +172,40 @@ def send_loopback_get(
     if auth_header is not None:
         headers[auth_header[0]] = auth_header[1]
 
-    conn: http.client.HTTPConnection
-    if target.scheme == "https":
-        conn = http.client.HTTPSConnection(
-            target.resolved_ip,
-            target.port,
-            timeout=timeout_s,
-            context=ssl.create_default_context(),
-        )
-    else:
-        conn = http.client.HTTPConnection(
-            target.resolved_ip,
-            target.port,
-            timeout=timeout_s,
-        )
+    last_error = ""
+    for ip in target.resolved_ips:
+        conn: http.client.HTTPConnection
+        if target.scheme == "https":
+            conn = http.client.HTTPSConnection(
+                ip,
+                target.port,
+                timeout=timeout_s,
+                context=ssl.create_default_context(),
+            )
+        else:
+            conn = http.client.HTTPConnection(
+                ip,
+                target.port,
+                timeout=timeout_s,
+            )
 
-    try:
-        conn.request("GET", req_path, headers=headers)
-        resp = conn.getresponse()
-        raw = resp.read(MAX_BODY_BYTES).decode("utf-8", errors="replace")
-        ctype = resp.getheader("Content-Type", "")
-        location = resp.getheader("Location", "")
-        return HttpResult(status=resp.status, content_type=ctype, body=raw, location=location)
-    except (OSError, http.client.HTTPException) as exc:
-        return HttpResult(status=0, content_type="", body="", error=f"{type(exc).__name__}: {exc}")
-    finally:
-        conn.close()
+        try:
+            conn.request("GET", req_path, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read(MAX_BODY_BYTES).decode("utf-8", errors="replace")
+            ctype = resp.getheader("Content-Type", "")
+            location = resp.getheader("Location", "")
+            return HttpResult(status=resp.status, content_type=ctype, body=raw, location=location)
+        except ConnectionRefusedError as exc:
+            last_error = type(exc).__name__
+            continue
+        except (OSError, http.client.HTTPException, UnicodeEncodeError, ValueError) as exc:
+            # Never include raw exception text, which can quote unredacted URLs or headers.
+            return HttpResult(status=0, content_type="", body="", error=type(exc).__name__)
+        finally:
+            conn.close()
+
+    return HttpResult(status=0, content_type="", body="", error=last_error or "ConnectionRefusedError")
 
 
 def redact_path(path: str) -> str:
@@ -189,6 +215,14 @@ def redact_path(path: str) -> str:
         if "@" in decoded or decoded.startswith("eyJ"):
             return True
         if len(decoded) >= 20 and not UUID_RE.fullmatch(decoded) and any(ch.isdigit() for ch in decoded):
+            return True
+        if (
+            len(decoded) >= 12
+            and not UUID_RE.fullmatch(decoded)
+            and any(ch.isdigit() for ch in decoded)
+            and any(ch.isupper() for ch in decoded)
+            and any(ch.islower() for ch in decoded)
+        ):
             return True
         return False
 
@@ -255,6 +289,7 @@ def compare_endpoint(
     res_a: HttpResult,
     res_b: HttpResult | None,
     res_anon: HttpResult | None,
+    target_hostname: str = "",
 ) -> dict[str, Any]:
     """Classify one GET path from Account A, Account B, and signed-out responses."""
     safe = redact_path(path)
@@ -272,16 +307,17 @@ def compare_endpoint(
                 "signed_out_status": res_anon.status if res_anon else None,
                 "note": f"{label} request failed ({res.error}).",
             }
-        if res.status in REDIRECT_CODES and not redirect_stays_loopback(base_origin, res.location):
-            return {
-                "path": safe,
-                "verdict": "REDIRECT-REFUSED",
-                "next_step": "Check",
-                "user_a_status": res_a.status,
-                "user_b_status": res_b.status if res_b else None,
-                "signed_out_status": res_anon.status if res_anon else None,
-                "note": f"{label} received HTTP {res.status} redirecting off loopback (refused; check open redirect).",
-            }
+
+    if res_a.status in REDIRECT_CODES and not redirect_stays_loopback(base_origin, res_a.location, target_hostname):
+        return {
+            "path": safe,
+            "verdict": "REDIRECT-REFUSED",
+            "next_step": "Check",
+            "user_a_status": res_a.status,
+            "user_b_status": res_b.status if res_b else None,
+            "signed_out_status": res_anon.status if res_anon else None,
+            "note": f"Account A received HTTP {res_a.status} redirecting off loopback (refused; check open redirect).",
+        }
 
     if not (200 <= res_a.status < 300):
         return {
@@ -320,7 +356,10 @@ def compare_endpoint(
                 "Check",
                 f"Signed-out GET returned HTTP {res_anon.status} (overlap {ov}); confirm whether public access is expected.",
             )
-    elif res_anon is not None and res_anon.status not in ENFORCED_CODES and res_anon.status not in REDIRECT_CODES:
+    elif res_anon is not None and res_anon.status in REDIRECT_CODES:
+        if not redirect_stays_loopback(base_origin, res_anon.location, target_hostname):
+            notes.append(f"Signed-out GET received HTTP {res_anon.status} redirecting off loopback (not followed).")
+    elif res_anon is not None and res_anon.status not in ENFORCED_CODES:
         elevate("UNCLEAR", "Retry", f"Signed-out GET returned HTTP {res_anon.status}; verify manually.")
 
     if res_b is not None and 200 <= res_b.status < 300:
@@ -337,16 +376,19 @@ def compare_endpoint(
                 "Verify",
                 f"Account B returned HTTP {res_b.status} with different data (overlap {ov}); typical for own-profile routes, confirm owner scoping.",
             )
-    elif res_b is not None and res_b.status not in ENFORCED_CODES and res_b.status not in REDIRECT_CODES:
+    elif res_b is not None and res_b.status in REDIRECT_CODES:
+        if not redirect_stays_loopback(base_origin, res_b.location, target_hostname):
+            notes.append(f"Account B GET received HTTP {res_b.status} redirecting off loopback (not followed).")
+    elif res_b is not None and res_b.status not in ENFORCED_CODES:
         elevate("UNCLEAR", "Retry", f"Account B returned HTTP {res_b.status}; verify manually.")
 
-    if not notes:
+    if verdict == "REFUSED":
         if res_b is None or res_anon is None:
             verdict = "PARTIAL"
             next_step = "Partial"
             notes.append("Only one comparison context ran; supply both Account B and signed-out checks for full coverage.")
         else:
-            notes.append("Account B and signed-out requests were refused.")
+            notes.insert(0, "Account B and signed-out requests were refused.")
 
     return {
         "path": safe,
@@ -370,6 +412,10 @@ def parse_header(raw: str) -> tuple[str, str]:
     return name, value
 
 
+def _should_skip_path(path: str) -> bool:
+    return bool(SKIP_PATH_RE.search(path) or SKIP_PATH_CI_RE.search(path))
+
+
 def run_checks(
     base_url: str,
     paths: list[str],
@@ -385,7 +431,7 @@ def run_checks(
         path = raw_path.strip()
         if not path or path.startswith("#"):
             continue
-        if SKIP_PATH_RE.search(path):
+        if _should_skip_path(path):
             skipped_paths.append(redact_path(path))
             results.append(
                 {
@@ -407,7 +453,22 @@ def run_checks(
             else None
         )
         res_anon = send_loopback_get(target, path, auth_header=None, timeout_s=timeout_s)
-        results.append(compare_endpoint(path, target.origin, res_a, res_b, res_anon))
+        results.append(compare_endpoint(path, target.origin, res_a, res_b, res_anon, target.hostname))
+
+    account_b_authenticated = True
+    if user_b_header is not None:
+        a_2xx_rows = [r for r in results if isinstance(r["user_a_status"], int) and 200 <= r["user_a_status"] < 300]
+        b_2xx_rows = [r for r in results if isinstance(r["user_b_status"], int) and 200 <= r["user_b_status"] < 300]
+        if a_2xx_rows and not b_2xx_rows:
+            account_b_authenticated = False
+            for row in results:
+                if row["verdict"] == "REFUSED" and row["next_step"] == "OK":
+                    row["verdict"] = "PARTIAL"
+                    row["next_step"] = "Partial"
+                    row["note"] = (
+                        "Account B never returned 2xx on any checked path (header may be expired or wrong; "
+                        "include a route Account B can open, such as /api/me, to prove Account B is signed in)."
+                    )
 
     rank = {"Check": 0, "Verify": 1, "Retry": 2, "Partial": 3, "OK": 4, "Skipped": 5}
     results.sort(key=lambda r: (rank.get(str(r["next_step"]), 9), str(r["path"])))
@@ -416,6 +477,7 @@ def run_checks(
         "method": "GET",
         "checked_count": len(results) - len(skipped_paths),
         "skipped_count": len(skipped_paths),
+        "account_b_authenticated": account_b_authenticated,
         "results": results,
     }
 
@@ -427,6 +489,15 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- Method: `{report['method']}` only (loopback direct connection, no proxy, redirects refused)",
         f"- Paths checked: {report['checked_count']} (skipped: {report['skipped_count']})",
         "",
+    ]
+    if report.get("account_b_authenticated") is False:
+        lines += [
+            "**PARTIAL COVERAGE:** Account B never returned 2xx on any checked path. "
+            "A stale or wrong Account B header can make cross-account leaks look refused; "
+            "include a route Account B can open (such as `/api/me`) to confirm sign-in.",
+            "",
+        ]
+    lines += [
         "Equal answers can be fine for public pages (such as health checks or public catalogs). "
         "Treat every flagged row as a lead and confirm in code whether the route holds private customer data.",
         "",

@@ -137,7 +137,7 @@ The demo app has 6 planted mistakes. Together, the kit found 5 and missed 1. It 
 | Outdated dependency (`urllib3==1.26.4`) | `requirements.txt:1` | `osv-scanner`, `qwen3.5:9b` |
 | Missing owner check (IDOR) on `/api/invoices/<id>` | `app.py:107` | `two_account_check.py` (missed by `qwen3.5:9b`) |
 | Missing auth and role check on `/api/admin/export` | `app.py:126` | `two_account_check.py` (missed by `qwen3.5:9b`) |
-| No rate limiting on `POST /api/login` | `app.py:132` | Missed (checked manually with the launch checklist in `SKILL.md`) |
+| No rate limiting on `POST /api/login` | `app.py:133` | Missed (checked manually with the launch checklist in `SKILL.md`) |
 
 Notes on limits:
 - `DEMO_USERS` in `app.py:26` is an in-memory test login fixture with plain-text passwords for Alice and Bob (not a real user database). In a real app, store salted password hashes (`argon2` or `scrypt`), which neither the scanners nor the 9B model flagged here.

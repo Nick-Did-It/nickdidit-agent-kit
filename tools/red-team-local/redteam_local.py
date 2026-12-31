@@ -74,6 +74,19 @@ BLOCKED_NAME_PATTERNS = (
     "*.db",
 )
 
+GITLEAKS_IGNORED_DIRS = {
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".cache",
+}
+
 ALLOWED_EXTENSIONS = {
     ".py",
     ".js",
@@ -82,6 +95,18 @@ ALLOWED_EXTENSIONS = {
     ".tsx",
     ".mjs",
     ".cjs",
+    ".vue",
+    ".svelte",
+    ".astro",
+    ".php",
+    ".rb",
+    ".java",
+    ".kt",
+    ".swift",
+    ".dart",
+    ".ex",
+    ".exs",
+    ".scala",
     ".json",
     ".toml",
     ".yaml",
@@ -108,7 +133,23 @@ ALLOWED_EXTENSIONS = {
     ".verse",
     ".ini",
     ".cfg",
+    ".tf",
+    ".hcl",
 }
+
+CODE_EXTENSIONS = ALLOWED_EXTENSIONS - {".md", ".txt", ".css"}
+MANIFEST_FILENAMES = frozenset({
+    "package.json",
+    "pyproject.toml",
+    "requirements.txt",
+    "cargo.toml",
+    "go.mod",
+    "gemfile",
+    "composer.json",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+})
 
 SECRET_REGEXES = (
     ("OpenAI/Stripe-style secret key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
@@ -234,7 +275,7 @@ def _tool_version(binary: str, flag: str, env: dict[str, str]) -> str:
     return match.group(0) if match else ""
 
 
-def _is_shallow_git_repo(repo_dir: Path) -> bool:
+def _is_shallow_git_repo(repo_dir: Path) -> bool | None:
     try:
         proc = subprocess.run(
             ["git", "-C", str(repo_dir), "rev-parse", "--is-shallow-repository"],
@@ -243,8 +284,15 @@ def _is_shallow_git_repo(repo_dir: Path) -> bool:
             timeout=15,
         )
     except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    out = proc.stdout.strip().lower()
+    if out == "true":
+        return True
+    if out == "false":
         return False
-    return proc.returncode == 0 and proc.stdout.strip().lower() == "true"
+    return None
 
 
 def _run_gitleaks(repo_dir: Path, env: dict[str, str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -256,9 +304,9 @@ def _run_gitleaks(repo_dir: Path, env: dict[str, str]) -> tuple[dict[str, Any], 
     row["version"] = _tool_version("gitleaks", "version", env)
     has_git = (repo_dir / ".git").exists()
     is_shallow = _is_shallow_git_repo(repo_dir) if has_git else False
-    modes = [("dir", ["gitleaks", "dir", "--redact", "--no-banner", "-f", "json"])]
+    modes = [("dir", ["gitleaks", "dir", "--exit-code", "0", "--redact", "--no-banner", "-f", "json"])]
     if has_git:
-        modes.append(("git", ["gitleaks", "git", "--redact", "--no-banner", "-f", "json"]))
+        modes.append(("git", ["gitleaks", "git", "--exit-code", "0", "--redact", "--no-banner", "-f", "json"]))
 
     seen: set[tuple[str, int, str, str]] = set()
     findings: list[dict[str, Any]] = []
@@ -269,20 +317,31 @@ def _run_gitleaks(repo_dir: Path, env: dict[str, str]) -> tuple[dict[str, Any], 
             try:
                 proc = subprocess.run(cmd, cwd=repo_dir, capture_output=True, text=True, timeout=300, env=env)
             except (OSError, subprocess.TimeoutExpired) as exc:
+                row["count"] = len(findings)
                 row["note"] = f"{mode} scan failed ({type(exc).__name__})"
                 return row, findings
-            if proc.returncode not in (0, 1):
+            if proc.returncode != 0:
+                row["count"] = len(findings)
                 row["note"] = f"{mode} scan exited {proc.returncode}"
                 return row, findings
+            if not out_file.exists():
+                row["count"] = len(findings)
+                row["note"] = f"{mode} scan produced no report file"
+                return row, findings
             try:
-                raw_text = out_file.read_text(encoding="utf-8") if out_file.exists() else "[]"
+                raw_text = out_file.read_text(encoding="utf-8")
                 items = json.loads(raw_text or "[]")
             except (OSError, json.JSONDecodeError) as exc:
+                row["count"] = len(findings)
                 row["note"] = f"{mode} output unreadable ({type(exc).__name__})"
                 return row, findings
-            for item in items or []:
+            if not isinstance(items, list):
+                row["count"] = len(findings)
+                row["note"] = f"{mode} output had unexpected JSON shape"
+                return row, findings
+            for item in items:
                 rel = _repo_relpath(repo_dir, str(item.get("File") or ""))
-                if IGNORED_DIRS.intersection(Path(rel).parts):
+                if GITLEAKS_IGNORED_DIRS.intersection(Path(rel).parts):
                     continue
                 line = int(item.get("StartLine") or 1)
                 rule = str(item.get("RuleID") or "secret")
@@ -305,7 +364,10 @@ def _run_gitleaks(repo_dir: Path, env: dict[str, str]) -> tuple[dict[str, Any], 
                 )
 
     row["count"] = len(findings)
-    if is_shallow:
+    if has_git and is_shallow is None:
+        row["ok"] = False
+        row["note"] = "git history check failed (could not verify repository depth)"
+    elif is_shallow:
         row["ok"] = False
         row["note"] = "shallow git clone (history incomplete; run `git fetch --unshallow` for full history)"
     else:
@@ -372,15 +434,28 @@ def _run_semgrep(repo_dir: Path, rules_path: Path, env: dict[str, str]) -> tuple
             }
         )
 
-    parse_errors = [e for e in (data.get("errors") or []) if str(e.get("level", "")).lower() == "error"]
+    parse_errors = [
+        e
+        for e in (data.get("errors") or [])
+        if str(e.get("level", "")).lower() in ("error", "warn", "warning")
+    ]
     row["count"] = len(findings)
     if parse_errors:
         row["ok"] = False
-        row["note"] = f"{len(parse_errors)} file(s) had parse errors"
+        row["note"] = f"{len(parse_errors)} file(s) had parse errors or warnings"
     else:
         row["ok"] = True
         row["note"] = f"offline rules ({rules_path.name})"
     return row, findings
+
+
+def _has_package_manifest(repo_dir: Path) -> bool:
+    for root, dirs, files in os.walk(repo_dir, followlinks=False):
+        dirs[:] = [d for d in dirs if d not in IGNORED_DIRS and not d.startswith(".")]
+        for fname in files:
+            if fname.lower() in MANIFEST_FILENAMES:
+                return True
+    return False
 
 
 def _run_osv(repo_dir: Path, osv_online: bool, env: dict[str, str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -407,8 +482,12 @@ def _run_osv(repo_dir: Path, osv_online: bool, env: dict[str, str]) -> tuple[dic
         return row, []
 
     if proc.returncode == 128 and "No package sources found" in (proc.stderr + proc.stdout):
-        row["ok"] = True
-        row["note"] = "no package lockfiles found"
+        if _has_package_manifest(repo_dir):
+            row["ok"] = False
+            row["note"] = "package manifest found without a lockfile (packages not checked)"
+        else:
+            row["ok"] = True
+            row["note"] = "no package lockfiles found"
         return row, []
 
     if proc.returncode == 127 or "could not load db" in proc.stderr.lower():
@@ -618,24 +697,34 @@ def _repo_label(repo_dir: Path) -> str:
     return label
 
 
+def _is_coverage_gap_file(entry: dict[str, Any]) -> bool:
+    reason = str(entry.get("reason", ""))
+    if any(reason.startswith(prefix) for prefix in COVERAGE_GAP_REASONS):
+        return True
+    if reason == "blocked-filename" and Path(str(entry.get("path", ""))).suffix.lower() in CODE_EXTENSIONS:
+        return True
+    return False
+
+
 def format_coverage_record(
     repo_dir: Path,
     bundle: dict[str, Any],
     stage: str,
     model_label: str,
     scanner_result: dict[str, Any] | None = None,
+    num_ctx: int | None = None,
 ) -> str:
     """Build a Coverage Record header, flagging PARTIAL COVERAGE whenever anything was missed."""
     skipped = bundle["skipped"]
     budget_skipped = [s for s in skipped if s["reason"] == "bundle-limit"]
-    gap_files = [
-        s
-        for s in skipped
-        if any(s["reason"].startswith(prefix) for prefix in COVERAGE_GAP_REASONS)
-    ]
+    gap_files = [s for s in skipped if _is_coverage_gap_file(s)]
     failed_scanners = [
         s for s in (scanner_result["scanners"] if scanner_result else []) if not s["ok"]
     ]
+    ctx_overflow = False
+    if num_ctx is not None and num_ctx > 0:
+        safe_input_budget = max(1024, num_ctx - min(4096, num_ctx // 4))
+        ctx_overflow = bundle["est_tokens"] > safe_input_budget
 
     lines = [
         "## Coverage Record",
@@ -661,11 +750,15 @@ def format_coverage_record(
             note = str(s["note"]).replace("|", "/")
             lines.append(f"| {s['name']} | {ver} | {status} | {s['count']} | {note} |")
 
-    if gap_files or failed_scanners:
+    if gap_files or failed_scanners or ctx_overflow:
         lines += [
             "",
             "**PARTIAL COVERAGE:** Some files or scanners were not covered. An empty report with partial coverage is not a clean result.",
         ]
+        if ctx_overflow:
+            lines.append(
+                f"- Context window: estimated bundle (~{bundle['est_tokens']} tokens) exceeds safe prompt budget for `--num-ctx {num_ctx}` (Ollama may truncate input; raise `--num-ctx` or lower `--max-bundle-bytes`)"
+            )
         for s in failed_scanners:
             lines.append(f"- Scanner `{s['name']}`: {s['note']}")
         for item in gap_files[:20]:
@@ -941,6 +1034,7 @@ def main(argv: list[str] | None = None) -> int:
             stage=args.stage,
             model_label=args.model,
             scanner_result=scanner_result,
+            num_ctx=args.num_ctx,
         )
         scanner_section = (
             format_scanner_findings_section(scanner_result["findings"])
